@@ -9,7 +9,7 @@ module vga(
 	output wire D2,
 	output wire D3,
 	output wire D4,
-	output wire D5,
+	output wire D5
 	);
 
 wire clk;
@@ -23,7 +23,7 @@ wire clr = 1'b0;
                   .DIVR(4'b0001),
                   .DIVF(7'b1000010),
                   .DIVQ(3'b100),
-                  .FILTER_RANGE(3'b001),
+                  .FILTER_RANGE(3'b001)
                  ) uut (
                          .REFERENCECLK(pclk),
                          .PLLOUTCORE(clk),
