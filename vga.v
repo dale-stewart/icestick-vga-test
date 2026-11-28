@@ -1,4 +1,8 @@
-// adapted from NERP demo vga640x480.v
+// VGA test-pattern generator for the iCEstick and a Digilent PmodVGA.
+//
+// A PLL makes the pixel clock, counters track the position on screen, and
+// four test patterns run side by side; the selected one goes to the 12-bit
+// colour output through a two-stage pipeline. See README.md.
 
 module vga(
 	input wire pclk,		// 12 MHz oscillator
@@ -21,10 +25,6 @@ parameter RESOLUTION = 3;
 `include "vga_timing.vh"
 
 wire clk;
-
-// Counter reset, tied low internally so it can't float. The iCE40's
-// registers start at 0 after configuration, so no external reset is needed.
-wire clr = 1'b0;
 
 // Pixel clock from the 12 MHz oscillator (settings from icepll):
 //   12 MHz * (DIVF+1) / ((DIVR+1) * 2^DIVQ)
@@ -62,49 +62,24 @@ localparam [2:0] PLL_DIVQ = (RESOLUTION == 3) ? 3  : (RESOLUTION == 2) ? 4  : (R
 localparam [10:0] X_START = 2048 - HBP;    // x when hc = 0
 localparam [10:0] Y_START = 2048 - VBP;    // y when vc = 0
 
+// Registers start at their initial values when the FPGA is configured, so
+// the counters need no reset.
 reg [10:0] hc = 0;
 reg [10:0] vc = 0;
 reg [10:0] x = X_START;
 reg [10:0] y = Y_START;
 
-always @(posedge clk or posedge clr)
-begin
-	// reset condition
-	if (clr == 1)
-	begin
-		hc <= 0;
-		vc <= 0;
-		x  <= X_START;
-		y  <= Y_START;
-	end
-	else
-	begin
-		// keep counting until the end of the line
-		if (hc < HPIXELS - 1)
-		begin
-			hc <= hc + 1;
-			x  <= x + 1;
-		end
-		else
-		// When we hit the end of the line, reset the horizontal
-		// counter and increment the vertical counter.
-		// If vertical counter is at the end of the frame, then
-		// reset that one too.
-		begin
-			hc <= 0;
-			x  <= X_START;
-			if (vc < VLINES - 1)
-			begin
-				vc <= vc + 1;
-				y  <= y + 1;
-			end
-			else
-			begin
-				vc <= 0;
-				y  <= Y_START;
-			end
-		end
+wire line_done  = (hc == HPIXELS - 1);     // last pixel of the line
+wire frame_done = (vc == VLINES - 1);      // last line of the frame
 
+always @(posedge clk)
+begin
+	hc <= line_done ? 11'd0   : hc + 11'd1;
+	x  <= line_done ? X_START : x + 11'd1;
+	if (line_done)
+	begin
+		vc <= frame_done ? 11'd0   : vc + 11'd1;
+		y  <= frame_done ? Y_START : y + 11'd1;
 	end
 end
 
@@ -129,7 +104,7 @@ image     #(.width(WIDTH), .height(HEIGHT)) pat3(clk, x, y, rgb_image);
 
 reg [1:0] sel = (PATTERN < 4) ? PATTERN : 0;
 reg [15:0] frames = 0;
-wire end_of_frame = (hc == HPIXELS - 1) && (vc == VLINES - 1);
+wire end_of_frame = line_done && frame_done;
 
 always @(posedge clk)
 begin

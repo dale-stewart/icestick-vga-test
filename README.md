@@ -178,9 +178,9 @@ mistakes in the address counters.
 
 ### Reset and LEDs
 
-- The counters' reset, `clr`, is tied low inside the design rather than
-  connected to a pin, so it can't float. The iCE40's registers start at 0
-  after configuration, so the counters need no external reset.
+- The design has no reset. The iCE40's registers start at their initial
+  values when the FPGA is configured, so the counters begin at the top-left
+  of the frame.
 - LEDs D1–D4 show the pattern on screen: D1 = `colors`, D2 = `colorbars`,
   D3 = `gradients`, D4 = `image`. D5 lights when the PLL has locked.
 
@@ -435,7 +435,12 @@ On macOS you may need to unload any loaded FTDI driver kexts.
 
 ## Credits
 
-The sync generator is adapted from the NERP demo `vga640x480.v`.
+This repository began as a fork of
+[SubProto/icestick-vga-test](https://github.com/SubProto/icestick-vga-test),
+a 640×480 colour-bar demo for the iCEstick, which was itself adapted from
+Ste Kulov's VGA controller for the NERP FPGA workshop at
+[Pumping Station: One](https://pumpingstationone.org/) in 2013. Thanks to
+both for the starting point. All of that code has since been rewritten.
 
 ## License
 
