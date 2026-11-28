@@ -10,7 +10,7 @@
 //     for pixel (so a wrong porch or a shifted picture is caught)
 //   - the output shows the pattern expected for the current frame
 //     (colors, colorbars, gradients, colors, ...), switching only at frame
-//     boundaries, with colorbars' 2-bit values repeated to fill 4 bits
+//     boundaries
 //   - colour and syncs arrive together, 2 clocks after the counters (the
 //     output pipeline)
 //   - LEDs D1-D3 show the current pattern, D4 is off and D5 (PLL lock) is on

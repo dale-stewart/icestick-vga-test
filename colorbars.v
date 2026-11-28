@@ -1,4 +1,4 @@
-// Colour bar test pattern, 2 bits per channel.
+// Colour bar test pattern, 4 bits per channel.
 //
 // Eight equal-width vertical bars across the active area: white, yellow,
 // cyan, green, magenta, red, blue, black (80, 100, 128 or 160 pixels each at
@@ -15,7 +15,7 @@ module colorbars
     (
     input [10:0] x,
     input [10:0] y,
-    output reg [5:0] rgb        // [5:4] red, [3:2] green, [1:0] blue
+    output reg [11:0] rgb       // [11:8] red, [7:4] green, [3:0] blue
     );
 
     localparam BAR = width / 8;     // bar width in pixels
@@ -25,23 +25,23 @@ module colorbars
     always @*
     begin
         if (!active)
-            rgb = 6'b000000;
+            rgb = 12'h000;
         else if (x < 1 * BAR)
-            rgb = 6'b111111;    // white
+            rgb = 12'hfff;    // white
         else if (x < 2 * BAR)
-            rgb = 6'b111100;    // yellow
+            rgb = 12'hff0;    // yellow
         else if (x < 3 * BAR)
-            rgb = 6'b001111;    // cyan
+            rgb = 12'h0ff;    // cyan
         else if (x < 4 * BAR)
-            rgb = 6'b001100;    // green
+            rgb = 12'h0f0;    // green
         else if (x < 5 * BAR)
-            rgb = 6'b110011;    // magenta
+            rgb = 12'hf0f;    // magenta
         else if (x < 6 * BAR)
-            rgb = 6'b110000;    // red
+            rgb = 12'hf00;    // red
         else if (x < 7 * BAR)
-            rgb = 6'b000011;    // blue
+            rgb = 12'h00f;    // blue
         else
-            rgb = 6'b000000;    // black
+            rgb = 12'h000;    // black
     end
 
 endmodule

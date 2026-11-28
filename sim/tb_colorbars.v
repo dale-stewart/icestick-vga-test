@@ -18,24 +18,24 @@ module tb_colorbars;
     localparam BAR = WIDTH / 8;
 
     reg  [10:0] x, y;
-    wire [5:0]  rgb;
+    wire [11:0] rgb;
 
     colorbars #(.width(WIDTH), .height(HEIGHT)) dut(x, y, rgb);
 
-    // 6-bit colours: [5:4] red, [3:2] green, [1:0] blue
-    reg [5:0] bar_colour [0:7];
+    // 12-bit colours: [11:8] red, [7:4] green, [3:0] blue
+    reg [11:0] bar_colour [0:7];
     integer h, v, expected;
     integer errors = 0;
 
     initial begin
-        bar_colour[0] = 6'b111111;  // white
-        bar_colour[1] = 6'b111100;  // yellow
-        bar_colour[2] = 6'b001111;  // cyan
-        bar_colour[3] = 6'b001100;  // green
-        bar_colour[4] = 6'b110011;  // magenta
-        bar_colour[5] = 6'b110000;  // red
-        bar_colour[6] = 6'b000011;  // blue
-        bar_colour[7] = 6'b000000;  // black
+        bar_colour[0] = 12'hfff;    // white
+        bar_colour[1] = 12'hff0;    // yellow
+        bar_colour[2] = 12'h0ff;    // cyan
+        bar_colour[3] = 12'h0f0;    // green
+        bar_colour[4] = 12'hf0f;    // magenta
+        bar_colour[5] = 12'hf00;    // red
+        bar_colour[6] = 12'h00f;    // blue
+        bar_colour[7] = 12'h000;    // black
 
         for (v = 0; v < VLINES; v = v + 1)
             for (h = 0; h < HPIXELS; h = h + 1) begin
@@ -49,8 +49,8 @@ module tb_colorbars;
 
                 if (rgb !== expected) begin
                     if (errors < 10)
-                        $display("  mismatch at x=%0d y=%0d: got %b, expected %b",
-                                 x, y, rgb, expected[5:0]);
+                        $display("  mismatch at x=%0d y=%0d: got %03h, expected %03h",
+                                 x, y, rgb, expected[11:0]);
                     errors = errors + 1;
                 end
             end

@@ -119,18 +119,11 @@ parameter PATTERN = 3;
 parameter SECONDS_PER_PATTERN = 5;
 parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // every resolution runs at ~60 Hz
 
-wire [11:0] rgb_colors, rgb_gradients;
-wire [5:0] rgb_bars6;
+wire [11:0] rgb_colors, rgb_bars, rgb_gradients;
 
 colors    #(.width(WIDTH), .height(HEIGHT)) pat0(clk, x, y, rgb_colors);
-colorbars #(.width(WIDTH), .height(HEIGHT)) pat1(x, y, rgb_bars6);
+colorbars #(.width(WIDTH), .height(HEIGHT)) pat1(x, y, rgb_bars);
 gradients #(.width(WIDTH), .height(HEIGHT)) pat2(x, y, rgb_gradients);
-
-// colorbars produces 2 bits per channel; repeat each 2-bit value to fill
-// 4 bits (e.g. 2'b11 -> 4'b1111) so full-scale colours reach full brightness.
-wire [11:0] rgb_bars = {rgb_bars6[5:4], rgb_bars6[5:4],
-                        rgb_bars6[3:2], rgb_bars6[3:2],
-                        rgb_bars6[1:0], rgb_bars6[1:0]};
 
 reg [1:0] sel = (PATTERN < 3) ? PATTERN : 0;
 reg [15:0] frames = 0;

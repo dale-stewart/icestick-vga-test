@@ -105,7 +105,7 @@ chooses which one reaches the output:
 | `PATTERN` | Shows                                   | Colour depth       | LED |
 |-----------|-----------------------------------------|--------------------|-----|
 | 0         | `colors` only                           | 4 bits per channel | D1  |
-| 1         | `colorbars` only                        | 2 bits per channel | D2  |
+| 1         | `colorbars` only                        | 4 bits per channel | D2  |
 | 2         | `gradients` only                        | 4 bits per channel | D3  |
 | 3         | Cycles 0 → 1 → 2 → 0 … (default)        | —                  | D1–D3 follow the pattern |
 
@@ -141,10 +141,6 @@ Each pattern scales to the resolution:
   `x` and `y`; dividing `x` and `y` instead would be too slow at 108 MHz.
 - **`colorbars`** shows eight equal bars: white, yellow, cyan, green,
   magenta, red, blue, black.
-
-`colorbars` produces 6-bit colour (`[5:4]` red, `[3:2]` green, `[1:0]`
-blue). `vga.v` repeats each 2-bit value to fill 4 bits (`11` → `1111`,
-`10` → `1010`, `01` → `0101`), so full-scale colours reach full brightness.
 
 ### Reset and LEDs
 
