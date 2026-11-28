@@ -22,6 +22,16 @@ RESOLUTIONS = vga svga xga sxga
 SIM_BUILD = sim/build
 SIM_LIBS = sim/sb_pll40_core_stub.v
 
+# Simulator: verilator (default) compiles each testbench to a program, which
+# runs the tests about 50 times faster than Icarus Verilog. icarus
+# ("make test SIM=icarus") is slower but models unknown (X) values, which
+# Verilator doesn't, so it can catch uninitialised signals.
+SIM ?= verilator
+
+# Verilator's lint and style warnings (mostly mixed widths in comparisons
+# with constants) are off; any other warning stops the build.
+VERILATOR_FLAGS = --binary --timing --quiet -MAKEFLAGS "-s --no-print-directory" -Wno-lint -Wno-style -I.
+
 # Keep each parallel test's output together.
 MAKEFLAGS += --output-sync=target
 
@@ -53,20 +63,27 @@ test-%: run-%-vga run-%-svga run-%-xga run-%-sxga
 # Compile and run rules for one resolution: $(1) = name, $(2) = RESOLUTION.
 # "make run-colors-xga" runs one test at one resolution.
 define SIM_RULES
-$(SIM_BUILD)/tb_%-$(1).vvp: sim/tb_%.v $(SOURCES) $(HEADERS) $(SIM_LIBS) | $(SIM_BUILD)
+$(SIM_BUILD)/icarus/tb_%-$(1).vvp: sim/tb_%.v $(SOURCES) $(HEADERS) $(SIM_LIBS)
+	@mkdir -p $$(@D)
 	iverilog -Wall -Wno-timescale -I . -Ptb_$$*.RESOLUTION=$(2) -o $$@ $$< $(SOURCES) $(SIM_LIBS)
 
-run-%-$(1): $(SIM_BUILD)/tb_%-$(1).vvp $(IMAGE_HEX)
+$(SIM_BUILD)/verilator/tb_%-$(1)/Vtb: sim/tb_%.v $(SOURCES) $(HEADERS) $(SIM_LIBS)
+	@mkdir -p $$(@D)
+	verilator $(VERILATOR_FLAGS) -GRESOLUTION=$(2) --top-module tb_$$* -Mdir $$(@D) -o Vtb $$< $(SOURCES) $(SIM_LIBS)
+
+ifeq ($(SIM),icarus)
+run-%-$(1): $(SIM_BUILD)/icarus/tb_%-$(1).vvp $(IMAGE_HEX)
 	vvp -n $$<
+else
+run-%-$(1): $(SIM_BUILD)/verilator/tb_%-$(1)/Vtb $(IMAGE_HEX)
+	$$< +verilator+quiet
+endif
 endef
 
 $(eval $(call SIM_RULES,vga,0))
 $(eval $(call SIM_RULES,svga,1))
 $(eval $(call SIM_RULES,xga,2))
 $(eval $(call SIM_RULES,sxga,3))
-
-$(SIM_BUILD):
-	mkdir -p $@
 
 clean:
 	rm -f vga.json vga.txt vga.bin

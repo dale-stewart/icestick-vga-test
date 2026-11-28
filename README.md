@@ -248,16 +248,25 @@ cycle time, edit `parameter RESOLUTION`, `parameter PATTERN` or
 
 ## Simulation tests
 
-Requires Icarus Verilog (`iverilog`, `vvp`).
+Requires Verilator 5 (with a C++ compiler), or Icarus Verilog (`iverilog`,
+`vvp`) with `SIM=icarus`.
 
-    make -j test          # run every test at every resolution, in parallel (about 3 minutes)
-    make test-colors      # one test at every resolution: colors, colorbars, gradients, image or vga
-    make run-colors-xga   # one test at one resolution: vga, svga, xga or sxga
+    make -j test              # run every test at every resolution, in parallel (about 8 seconds)
+    make test-colors          # one test at every resolution: colors, colorbars, gradients, image or vga
+    make run-colors-xga       # one test at one resolution: vga, svga, xga or sxga
+    make -j test SIM=icarus   # the same tests with Icarus Verilog (about 3 minutes)
 
 Each test is a self-checking testbench in `sim/`, run at all four
 resolutions (20 runs in all). It prints `PASS`, or shows the first few
-mismatches and stops `make` with an error. Without `-j` the runs go one at a
-time, which takes several minutes.
+mismatches and stops `make` with an error.
+
+Verilator is the default: it compiles each testbench into a program, which
+runs about 50 times faster than Icarus Verilog's interpreter. Unlike Icarus,
+it has no unknown (X) values, so it can't spot a signal that is never set;
+run the tests with `SIM=icarus` now and then as a second opinion. Verilator's
+lint and style warnings (mostly mixed widths in comparisons with constants)
+are turned off; any other warning stops the build. The testbenches work the
+same in both simulators.
 
 | Test             | Checks |
 |------------------|--------|
@@ -273,7 +282,8 @@ itself. It replaces the iCE40 PLL with `sim/sb_pll40_core_stub.v`, which
 passes the clock straight through. It checks the PLL settings by working out
 the frequency they produce, but doesn't simulate the PLL itself.
 
-Compiled tests go in `sim/build/`, which git ignores.
+Compiled tests go in `sim/build/verilator/` or `sim/build/icarus/`, which
+git ignores.
 
 ### USB permissions (Linux)
 

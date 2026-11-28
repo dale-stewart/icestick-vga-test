@@ -27,25 +27,51 @@ module tb_image;
     localparam LEFT = (WIDTH - COLS * TILE) / 2, TOP = (HEIGHT - ROWS * TILE) / 2;
 
     reg         clk = 0;
-    reg  [10:0] x, y;
+    reg  [10:0] x = (0 - HBP) & 11'h7ff;    // first pixel of the frame
+    reg  [10:0] y = (0 - VBP) & 11'h7ff;
     reg  [10:0] px, py;     // the pixel the output should be showing
     wire [11:0] rgb;
 
+    // Position counters, stepping like vga.v's x and y registers. At each
+    // clock edge the RAM in image.v reads the pixel x and y are on, and
+    // x and y move on to the next one; so after the edge the output shows
+    // (px, py) while x and y are already past it.
+    always #1 clk = ~clk;
+
+    always @(posedge clk)
+    begin
+        px <= x;
+        py <= y;
+        if (x == ((HPIXELS - 1 - HBP) & 11'h7ff))
+        begin
+            x <= (0 - HBP) & 11'h7ff;
+            y <= (y == ((VLINES - 1 - VBP) & 11'h7ff)) ? (0 - VBP) & 11'h7ff : y + 1;
+        end
+        else
+            x <= x + 1;
+    end
+
     image #(.width(WIDTH), .height(HEIGHT)) dut(clk, x, y, rgb);
 
+    reg [12:0] loaded  [0:COLS * ROWS - 1];
     reg [11:0] picture [0:COLS * ROWS - 1];
     reg        shown   [0:COLS * ROWS - 1];
-    integer i, h, v, gx, gy, word, expected;
+    integer i, gx, gy, word, expected;
     integer errors = 0, colours_differ = 0, words_shown = 0;
 
     initial begin
+        // Load into 13-bit words with bit 12 set first: $readmemh clears it
+        // in every word the file supplies, so any word still marked is
+        // missing. (This works in two-state simulators such as Verilator,
+        // which have no X value to check for.)
         for (i = 0; i < COLS * ROWS; i = i + 1) begin
-            picture[i] = 12'hxxx;
+            loaded[i] = 13'h1000;
             shown[i] = 0;
         end
-        $readmemh("image.hex", picture);
+        $readmemh("image.hex", loaded);
         for (i = 0; i < COLS * ROWS; i = i + 1) begin
-            if (^picture[i] === 1'bx) begin
+            picture[i] = loaded[i][11:0];
+            if (loaded[i][12]) begin
                 if (errors < 10)
                     $display("  image.hex has no value for pixel %0d", i);
                 errors = errors + 1;
@@ -57,45 +83,30 @@ module tb_image;
             errors = errors + 1;
         end
 
-        x = (0 - HBP) & 11'h7ff;
-        y = (0 - VBP) & 11'h7ff;
-        for (v = 0; v < VLINES; v = v + 1)
-            for (h = 0; h < HPIXELS; h = h + 1) begin
-                // x and y are on pixel (h, v)
-                px = x;
-                py = y;
-                #1;
-                // clock edge: the RAM reads pixel (h, v), and, as in vga.v,
-                // x and y and the counters in image.v move on to the next
-                // pixel, so the output now shows (h, v) while x and y are
-                // already past it (nonblocking, so image.v samples the old
-                // values at this edge, as it would vga.v's registers)
-                clk = 1;
-                x <= (h + 1 == HPIXELS) ? (0 - HBP) & 11'h7ff : x + 1;
-                y <= (h + 1 < HPIXELS) ? y :
-                     (v + 1 == VLINES) ? (0 - VBP) & 11'h7ff : y + 1;
-                #1; clk = 0; #1;
-
-                gx = px - LEFT;     // position within the picture
-                gy = py - TOP;
-                if (px < WIDTH && py < HEIGHT &&
-                    gx >= 0 && gx < COLS * TILE && gy >= 0 && gy < ROWS * TILE) begin
-                    word = (gy / TILE) * COLS + gx / TILE;
-                    expected = picture[word];
-                    if (rgb === expected && !shown[word]) begin
-                        shown[word] = 1;
-                        words_shown = words_shown + 1;
-                    end
-                end else
-                    expected = 0;
-
-                if (rgb !== expected) begin
-                    if (errors < 10)
-                        $display("  mismatch at x=%0d y=%0d: got %03h, expected %03h",
-                                 px, py, rgb, expected[11:0]);
-                    errors = errors + 1;
+        // one whole frame: clock edges come from the always block below,
+        // and each falling edge checks the pixel the output now shows
+        for (i = 0; i < VLINES * HPIXELS; i = i + 1) begin
+            @(negedge clk);
+            gx = px - LEFT;     // position within the picture
+            gy = py - TOP;
+            if (px < WIDTH && py < HEIGHT &&
+                gx >= 0 && gx < COLS * TILE && gy >= 0 && gy < ROWS * TILE) begin
+                word = (gy / TILE) * COLS + gx / TILE;
+                expected = picture[word];
+                if (rgb === expected && !shown[word]) begin
+                    shown[word] = 1;
+                    words_shown = words_shown + 1;
                 end
+            end else
+                expected = 0;
+
+            if (rgb !== expected) begin
+                if (errors < 10)
+                    $display("  mismatch at x=%0d y=%0d: got %03h, expected %03h",
+                             px, py, rgb, expected[11:0]);
+                errors = errors + 1;
             end
+        end
 
         if (words_shown != COLS * ROWS) begin
             $display("  only %0d of the %0d pixels were shown", words_shown, COLS * ROWS);
