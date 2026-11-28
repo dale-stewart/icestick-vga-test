@@ -1,74 +1,47 @@
+// Colour bar test pattern, 2 bits per channel.
+//
+// Eight equal-width vertical bars across the active area: white, yellow,
+// cyan, green, magenta, red, blue, black (80 pixels each at 640x480, 160 at
+// 1280x1024). Black outside the active area.
+//
+// x and y are the position within the active area (see vga.v); outside it
+// they are >= width or >= height.
+
 module colorbars
    #(
-    parameter hbp = 144,
-    parameter hfp = 784,
-    parameter vbp = 31,
-    parameter vfp = 511
+    parameter width  = 640,     // active pixels per line
+    parameter height = 480      // active lines per frame
     )
     (
-    input [9:0] vc,
-    input [9:0] hc,
-    output reg [5:0] rgb
+    input [10:0] x,
+    input [10:0] y,
+    output reg [5:0] rgb        // [5:4] red, [3:2] green, [1:0] blue
     );
 
-    always @(hc,vc)
+    localparam BAR = width / 8;     // bar width in pixels
+
+    wire active = (x < width) && (y < height);
+
+    always @*
     begin
-        // first check if we're within vertical active video range
-        if (vc >= vbp && vc < vfp)
-        begin
-            // now display different colors every 80 pixels
-            // while we're within the active horizontal range
-            // -----------------
-            // display white bar
-            if (hc >= hbp && hc < (hbp+80))
-            begin
-                rgb = 'b111111;
-            end
-            // display yellow bar
-            else if (hc >= (hbp+80) && hc < (hbp+160))
-            begin
-                rgb = 'b111100;
-            end
-            // display cyan bar
-            else if (hc >= (hbp+160) && hc < (hbp+240))
-            begin
-                rgb = 'b001111;
-            end
-            // display green bar
-            else if (hc >= (hbp+240) && hc < (hbp+320))
-            begin
-                rgb = 'b001100;
-            end
-            // display magenta bar
-            else if (hc >= (hbp+320) && hc < (hbp+400))
-            begin
-                rgb = 'b110011;
-            end
-            // display red bar
-            else if (hc >= (hbp+400) && hc < (hbp+480))
-            begin
-                rgb = 'b110000;
-            end
-            // display blue bar
-            else if (hc >= (hbp+480) && hc < (hbp+560))
-            begin
-                rgb = 'b000011;
-            end
-            // display black bar
-            else if (hc >= (hbp+560) && hc < (hbp+640))
-            begin
-                rgb = 'b000000;
-            end
-            // we're outside active horizontal range so display black
-            else
-            begin
-                rgb = 'b000000;
-            end
-        end
-        // we're outside active vertical range so display black
+        if (!active)
+            rgb = 6'b000000;
+        else if (x < 1 * BAR)
+            rgb = 6'b111111;    // white
+        else if (x < 2 * BAR)
+            rgb = 6'b111100;    // yellow
+        else if (x < 3 * BAR)
+            rgb = 6'b001111;    // cyan
+        else if (x < 4 * BAR)
+            rgb = 6'b001100;    // green
+        else if (x < 5 * BAR)
+            rgb = 6'b110011;    // magenta
+        else if (x < 6 * BAR)
+            rgb = 6'b110000;    // red
+        else if (x < 7 * BAR)
+            rgb = 6'b000011;    // blue
         else
-        begin
-            rgb = 'b000000;
-        end
+            rgb = 6'b000000;    // black
     end
+
 endmodule

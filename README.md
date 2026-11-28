@@ -1,8 +1,8 @@
 # iCEstick VGA Test
 
 A Verilog VGA test-pattern demo for the Lattice iCEstick (iCE40-HX1K), driving
-a Digilent PmodVGA board. It outputs 640×480 @ 60 Hz video with 4 bits per
-colour channel (4,096 colours) and a choice of three test patterns.
+a Digilent PmodVGA board. It outputs 1280×1024 (SXGA) or 640×480 video at
+60 Hz, with 4 bits per colour channel (4,096 colours) and three test patterns.
 
 Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
@@ -10,7 +10,8 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
 | File          | Purpose |
 |---------------|---------|
-| `vga.v`       | Top level (`vga`): PLL, sync counters, sync outputs, LEDs, pattern select and cycling |
+| `vga.v`       | Top level (`vga`): PLL, counters, output pipeline, LEDs, pattern select and cycling |
+| `vga_timing.vh` | Video timing for each resolution |
 | `gradients.v` | `gradients` pattern: 16-step red, green, blue and grey ramps |
 | `colors.v`    | `colors` pattern: all 4,096 colours on one screen |
 | `colorbars.v` | `colorbars` pattern: vertical colour bars |
@@ -18,25 +19,66 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 | `Makefile`    | Build, program and run the simulation tests |
 | `sim/`        | Self-checking simulation testbenches (see Simulation tests) |
 
+### Resolution
+
+The `RESOLUTION` parameter in `vga.v` picks the video mode:
+
+| `RESOLUTION` | Mode | Pixel clock | Frame rate | Syncs |
+|---|---|---|---|---|
+| 1 (default) | 1280×1024 (VESA SXGA) | 108 MHz | 60.0 Hz | active high |
+| 0 | 640×480 | 25.125 MHz | 60.3 Hz | active low |
+
+Use 640×480 for a monitor that can't do SXGA, or if the wiring struggles at
+108 MHz (soft or ghosted edges on the colour bars are the usual sign).
+
 ### Pixel clock
 
 The iCEstick's 12 MHz oscillator (pin 21) feeds an `SB_PLL40_CORE`:
 
-    12 MHz × (DIVF+1) / ((DIVR+1) × 2^DIVQ) = 12 × 67 / (2 × 16) = 25.125 MHz
+    12 MHz × (DIVF+1) / ((DIVR+1) × 2^DIVQ)
 
-This is close enough to the standard 25.175 MHz VGA pixel clock for monitors
-to lock on. The PLL's `LOCK` output drives LED D5.
+    1280×1024: 12 × 72 / (1 × 8)  = 108 MHz      (DIVR 0, DIVF 71, DIVQ 3)
+    640×480:   12 × 67 / (2 × 16) = 25.125 MHz   (DIVR 1, DIVF 66, DIVQ 4)
+
+108 MHz is exactly the SXGA pixel clock. 25.125 MHz is close enough to the
+standard 25.175 MHz for monitors to lock on. The PLL's `LOCK` output drives
+LED D5.
 
 ### Timing
 
-`hc` (0–799) and `vc` (0–520) count pixels and lines on every pixel clock.
+`hc` and `vc` count pixels and lines from the start of the sync pulse.
+`vga_timing.vh` holds the numbers for both modes:
 
-| | Total | Sync pulse | Active video |
-|---|---|---|---|
-| Horizontal | 800 pixels | `hc` 0–95 (96) | `hc` 144–783 (640) |
-| Vertical   | 521 lines  | `vc` 0–1 (2)   | `vc` 31–510 (480) |
+| | 1280×1024 | 640×480 |
+|---|---|---|
+| Pixels per line | 1,688 | 800 |
+| hsync pulse | `hc` 0–111 (112) | `hc` 0–95 (96) |
+| Active pixels | `hc` 360–1639 (1,280) | `hc` 144–783 (640) |
+| Lines per frame | 1,066 | 521 |
+| vsync pulse | `vc` 0–2 (3) | `vc` 0–1 (2) |
+| Active lines | `vc` 41–1064 (1,024) | `vc` 31–510 (480) |
 
-Both syncs are active low. Outside the active area the pattern outputs black.
+Outside the active area the output is black.
+
+Two more counters, `x` and `y`, step alongside `hc` and `vc` and give the
+position within the active area (`x = hc − 360` at SXGA, wrapping modulo
+2048). They are 0 at the first active pixel and line, and at least the
+active width or height outside the active area. The patterns use `x` and `y`
+directly, so they need no subtraction.
+
+At 108 MHz a pixel lasts only 9.26 ns, so the logic is pipelined to fit:
+
+1. The counters feed the patterns.
+2. Each pattern's colour, and the sync pulse flags, are registered.
+3. The selected pattern and the syncs are registered again and drive the
+   pins.
+
+Colour and syncs are delayed by the same 2 pixels, which the monitor can't
+see. Registering the outputs also makes every colour and sync bit change on
+the same clock edge, which keeps colour edges clean.
+
+The build tells nextpnr to meet 108 MHz, and it stops with an error if the
+design is too slow.
 
 ### Colour encoding
 
@@ -61,24 +103,26 @@ chooses which one reaches the output:
 | 3         | Cycles 0 → 1 → 2 → 0 … (default)        | —                  | D1–D3 follow the pattern |
 
 When cycling, each pattern stays on for `SECONDS_PER_PATTERN` seconds
-(default 5). The frame rate is about 60.3 Hz, so 5 seconds is 300 frames.
+(default 5). Both modes run at about 60 Hz, so 5 seconds is 300 frames.
 Patterns change only at the end of a frame, so the picture never tears
 mid-screen.
 
-- **`gradients`** splits the screen into four 120-line bands: red, green, blue
-  and grey. Each band is a 16-step ramp from off to full brightness, 32 pixels
-  per step, with a 64-pixel black margin on each side. Every step should look
-  different. Uneven or repeated steps mean a colour bit is missing or two bits
-  are swapped.
+Sizes are given as 1280×1024 / 640×480.
+
+- **`gradients`** splits the screen into four bands (256 / 120 lines): red,
+  green, blue and grey. Each band is a 16-step ramp from off to full
+  brightness (64 / 32 pixels per step), with a black margin two steps wide on
+  each side. Every step should look different. Uneven or repeated steps mean
+  a colour bit is missing or two bits are swapped.
 - **`colors`** shows every one of the 4,096 colours. The screen is a grid of
-  128 × 32 cells, each 5 pixels wide and 15 lines tall, grouped into 16 tiles
-  of 16 × 16 cells (80 × 240 pixels), 8 across and 2 down. Each tile has one
-  red level: 0–7 left to right along the top, 8–15 along the bottom. Within a
-  tile, blue increases left to right and green increases top to bottom. The
-  divisions by 5 and 15 use exact multiply-and-shift (`x * 205 >> 10`,
-  `y * 547 >> 13`), which costs only adders.
-- **`colorbars`** shows eight 80-pixel bars: white, yellow, cyan, green,
-  magenta, red, blue, black.
+  128 × 32 cells (10 × 32 / 5 × 15 pixels each), grouped into 16 tiles of
+  16 × 16 cells, 8 across and 2 down. Each tile has one red level: 0–7 left
+  to right along the top, 8–15 along the bottom. Within a tile, blue
+  increases left to right and green increases top to bottom. The cell column
+  and row come from small counters that step with `x` and `y`; dividing `x`
+  and `y` instead would be too slow at 108 MHz.
+- **`colorbars`** shows eight bars (160 / 80 pixels wide): white, yellow,
+  cyan, green, magenta, red, blue, black.
 
 `colorbars` produces 6-bit colour (`[5:4]` red, `[3:2]` green, `[1:0]`
 blue). `vga.v` repeats each 2-bit value to fill 4 bits (`11` → `1111`,
@@ -151,30 +195,33 @@ Requires `yosys`, `nextpnr-ice40` and the IceStorm tools (`icepack`,
     make          # synthesise, place and route, pack, and program the flash
     make clean    # remove vga.json, vga.txt, vga.bin and the simulation build
 
-To show one pattern instead of cycling, or to change the cycle time, edit
-`parameter PATTERN` or `parameter SECONDS_PER_PATTERN` in `vga.v` and run
-`make` again.
+To change resolution, show one pattern instead of cycling, or change the
+cycle time, edit `parameter RESOLUTION`, `parameter PATTERN` or
+`parameter SECONDS_PER_PATTERN` in `vga.v` and run `make` again.
 
 ## Simulation tests
 
 Requires Icarus Verilog (`iverilog`, `vvp`).
 
-    make test           # run all tests (about 20 seconds)
-    make test-colors    # run one test: colors, colorbars, gradients or vga
+    make test           # run all tests at both resolutions (about 2½ minutes)
+    make test-colors    # run one test at both resolutions: colors, colorbars, gradients or vga
 
-Each test is a self-checking testbench in `sim/`. It prints `PASS`, or
-shows the first few mismatches and stops `make` with an error.
+Each test is a self-checking testbench in `sim/`, run once at 640×480 and
+once at 1280×1024. It prints `PASS`, or shows the first few mismatches and
+stops `make` with an error.
 
 | Test             | Checks |
 |------------------|--------|
 | `tb_colors.v`    | Every pixel of a frame has the right colour, all 4,096 colours appear, and blanking is black |
 | `tb_colorbars.v` | Every pixel of a frame is the right bar colour, and blanking is black |
 | `tb_gradients.v` | Every pixel of a frame matches the ramps, each band reaches all 16 levels, and blanking is black |
-| `tb_vga.v`       | The whole design over 7 frames: hsync and vsync timing, the pattern cycle (shortened to 2 frames per pattern), switching only at frame boundaries, the 2-to-4-bit colour-bar scaling, and the LEDs |
+| `tb_vga.v`       | The whole design over 7 frames: PLL settings, hsync and vsync timing and polarity, the picture sitting exactly in the active area, the 2-pixel output delay, the pattern cycle (shortened to 2 frames per pattern), switching only at frame boundaries, the 2-to-4-bit colour-bar scaling, and the LEDs |
 
-`tb_vga.v` replaces the iCE40 PLL with `sim/sb_pll40_core_stub.v`, which
-passes the clock straight through. The PLL's frequency isn't simulated; the
-testbench drives the clock at the pixel rate directly.
+`tb_vga.v` writes out each mode's timing from the VESA numbers itself,
+rather than reading `vga_timing.vh`, so a mistake in that file can't hide
+itself. It replaces the iCE40 PLL with `sim/sb_pll40_core_stub.v`, which
+passes the clock straight through. It checks the PLL settings by working out
+the frequency they produce, but doesn't simulate the PLL itself.
 
 Compiled tests go in `sim/build/`, which git ignores.
 

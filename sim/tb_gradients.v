@@ -1,24 +1,29 @@
 // Self-checking test for gradients.v.
 //
-// Drives every (hc, vc) position in one frame and checks each active pixel
-// against the expected ramp (four 120-line bands: red, green, blue, grey;
-// 16 steps of 32 pixels with a 64-pixel black margin each side) and that the
-// blanking area is black. Also checks that every band reaches all 16 levels.
+// Scans every pixel of one frame, driving x and y the way vga.v's position
+// counters do, and checks each active pixel against the expected ramp (four
+// equal bands: red, green, blue, grey; 16 steps of width/20 pixels with a
+// two-step black margin each side) and that the blanking area is black.
+// Also checks that every band reaches all 16 levels.
+//
+// RESOLUTION (0 = 640x480, 1 = 1280x1024) is set from the Makefile.
 
 `timescale 1ns / 1ps
 
 module tb_gradients;
 
-    localparam HBP = 144, HFP = 784, VBP = 31, VFP = 511;
-    localparam HPIXELS = 800, VLINES = 521;
+    parameter RESOLUTION = 0;
+    `include "vga_timing.vh"
+    localparam WIDTH = HFP - HBP, HEIGHT = VFP - VBP;
+    localparam STEP = WIDTH / 20, MARGIN = 2 * STEP, BAND = HEIGHT / 4;
 
-    reg  [9:0]  hc, vc;
+    reg  [10:0] x, y;
     wire [11:0] rgb;
 
-    gradients #(.hbp(HBP), .hfp(HFP), .vbp(VBP), .vfp(VFP)) dut(vc, hc, rgb);
+    gradients #(.width(WIDTH), .height(HEIGHT)) dut(x, y, rgb);
 
     reg     seen [0:63];        // [band * 16 + level]
-    integer i, h, v, x, y, band, level, expected;
+    integer i, h, v, band, level, expected;
     integer errors = 0;
 
     initial begin
@@ -27,28 +32,27 @@ module tb_gradients;
 
         for (v = 0; v < VLINES; v = v + 1)
             for (h = 0; h < HPIXELS; h = h + 1) begin
-                hc = h; vc = v; #1;
+                x = (h - HBP) & 11'h7ff;
+                y = (v - VBP) & 11'h7ff;
+                #1;
                 expected = 0;
-                if (h >= HBP && h < HFP && v >= VBP && v < VFP) begin
-                    x = h - HBP;  y = v - VBP;
-                    if (x >= 64 && x < 576) begin
-                        level = (x - 64) / 32;
-                        band  = y / 120;
-                        case (band)
-                            0: expected = level << 8;                              // red
-                            1: expected = level << 4;                              // green
-                            2: expected = level;                                   // blue
-                            3: expected = (level << 8) | (level << 4) | level;     // grey
-                        endcase
-                        if (rgb === expected)
-                            seen[band * 16 + level] = 1;
-                    end
+                if (x >= MARGIN && x < WIDTH - MARGIN && y < HEIGHT) begin
+                    level = (x - MARGIN) / STEP;
+                    band  = y / BAND;
+                    case (band)
+                        0: expected = level << 8;                              // red
+                        1: expected = level << 4;                              // green
+                        2: expected = level;                                   // blue
+                        3: expected = (level << 8) | (level << 4) | level;     // grey
+                    endcase
+                    if (rgb === expected)
+                        seen[band * 16 + level] = 1;
                 end
 
                 if (rgb !== expected) begin
                     if (errors < 10)
-                        $display("  mismatch at hc=%0d vc=%0d: got %03h, expected %03h",
-                                 h, v, rgb, expected[11:0]);
+                        $display("  mismatch at x=%0d y=%0d: got %03h, expected %03h",
+                                 x, y, rgb, expected[11:0]);
                     errors = errors + 1;
                 end
             end
@@ -60,9 +64,10 @@ module tb_gradients;
             end
 
         if (errors == 0)
-            $display("PASS tb_gradients: all pixels correct, all 16 levels in all 4 bands");
+            $display("PASS tb_gradients %0dx%0d: all pixels correct, all 16 levels in all 4 bands",
+                     WIDTH, HEIGHT);
         else
-            $fatal(1, "FAIL tb_gradients: %0d errors", errors);
+            $fatal(1, "FAIL tb_gradients %0dx%0d: %0d errors", WIDTH, HEIGHT, errors);
         $finish;
     end
 

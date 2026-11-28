@@ -1,10 +1,10 @@
 // adapted from NERP demo vga640x480.v
 
 module vga(
-	input wire pclk,		//pll clock: 25.13MHz
-	output wire hsync,		//horizontal sync out
-	output wire vsync,		//vertical sync out
-    output wire [11:0] rgb,	// [11:8] red, [7:4] green, [3:0] blue
+	input wire pclk,		// 12 MHz oscillator
+	output reg hsync,		// horizontal sync out
+	output reg vsync,		// vertical sync out
+	output reg [11:0] rgb,	// [11:8] red, [7:4] green, [3:0] blue
 	output wire D1,
 	output wire D2,
 	output wire D3,
@@ -12,17 +12,27 @@ module vga(
 	output wire D5
 	);
 
+// Output resolution: 0 = 640x480 @ 60 Hz, 1 = 1280x1024 @ 60 Hz (SXGA).
+// See vga_timing.vh for the timing of each.
+parameter RESOLUTION = 1;
+
+`include "vga_timing.vh"
+
 wire clk;
 
 // Counter reset, tied low internally so it can't float. The iCE40's
 // registers start at 0 after configuration, so no external reset is needed.
 wire clr = 1'b0;
 
+// Pixel clock from the 12 MHz oscillator:
+//   12 MHz * (DIVF+1) / ((DIVR+1) * 2^DIVQ)
+//   640x480:   12 * 67 / (2 * 16) = 25.125 MHz
+//   1280x1024: 12 * 72 / (1 * 8)  = 108 MHz
   SB_PLL40_CORE #(.FEEDBACK_PATH("SIMPLE"),
                   .PLLOUT_SELECT("GENCLK"),
-                  .DIVR(4'b0001),
-                  .DIVF(7'b1000010),
-                  .DIVQ(3'b100),
+                  .DIVR((RESOLUTION == 1) ? 4'b0000 : 4'b0001),
+                  .DIVF((RESOLUTION == 1) ? 7'b1000111 : 7'b1000010),
+                  .DIVQ((RESOLUTION == 1) ? 3'b011 : 3'b100),
                   .FILTER_RANGE(3'b001)
                  ) uut (
                          .REFERENCECLK(pclk),
@@ -32,21 +42,22 @@ wire clr = 1'b0;
                          .BYPASS(1'b0)
                         );
 
-// video structure constants
-parameter hpixels = 800; // horizontal pixels per line
-parameter vlines = 521; // vertical lines per frame
-parameter hpulse = 96; 	// hsync pulse length
-parameter vpulse = 2; 	// vsync pulse length
-// parameter hbp = 144; 	// end of horizontal back porch
-// parameter hfp = 784; 	// beginning of horizontal front porch
-// parameter vbp = 31; 		// end of vertical back porch
-// parameter vfp = 511; 	// beginning of vertical front porch
-// active horizontal video is therefore: 784 - 144 = 640
-// active vertical video is therefore: 511 - 31 = 480
+// Pixel and line counters. hc counts pixels across each line from the start
+// of the sync pulse; vc counts lines down each frame.
+//
+// x and y count the same pixels and lines, but relative to the top-left of
+// the active area: x = hc - HBP and y = vc - VBP, wrapping modulo 2048. So
+// x and y are 0 at the first active pixel and line, 2047 (-1) just before
+// it, and always >= the active width or height outside the active area.
+// The patterns use x and y directly, so they don't need a subtractor in the
+// timing-critical path.
+localparam [10:0] X_START = 2048 - HBP;    // x when hc = 0
+localparam [10:0] Y_START = 2048 - VBP;    // y when vc = 0
 
-// registers for storing the horizontal & vertical counters
-reg [9:0] hc;
-reg [9:0] vc;
+reg [10:0] hc = 0;
+reg [10:0] vc = 0;
+reg [10:0] x = X_START;
+reg [10:0] y = Y_START;
 
 always @(posedge clk or posedge clr)
 begin
@@ -55,12 +66,17 @@ begin
 	begin
 		hc <= 0;
 		vc <= 0;
+		x  <= X_START;
+		y  <= Y_START;
 	end
 	else
 	begin
 		// keep counting until the end of the line
-		if (hc < hpixels - 1)
+		if (hc < HPIXELS - 1)
+		begin
 			hc <= hc + 1;
+			x  <= x + 1;
+		end
 		else
 		// When we hit the end of the line, reset the horizontal
 		// counter and increment the vertical counter.
@@ -68,17 +84,24 @@ begin
 		// reset that one too.
 		begin
 			hc <= 0;
-			if (vc < vlines - 1)
+			x  <= X_START;
+			if (vc < VLINES - 1)
+			begin
 				vc <= vc + 1;
+				y  <= y + 1;
+			end
 			else
+			begin
 				vc <= 0;
+				y  <= Y_START;
+			end
 		end
 
 	end
 end
 
-assign hsync = (hc < hpulse) ? 0:1;
-assign vsync = (vc < vpulse) ? 0:1;
+localparam WIDTH  = HFP - HBP;     // active pixels per line
+localparam HEIGHT = VFP - VBP;     // active lines per frame
 
 // Test patterns: 0 = colors (all 4096 colours), 1 = colorbars, 2 = gradients.
 // PATTERN 0-2 shows that pattern only. PATTERN 3 cycles through all three,
@@ -86,14 +109,14 @@ assign vsync = (vc < vpulse) ? 0:1;
 // picture never tears mid-screen. LEDs D1-D3 show which pattern is on.
 parameter PATTERN = 3;
 parameter SECONDS_PER_PATTERN = 5;
-parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // ~60.3 Hz frame rate
+parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // both resolutions run at ~60 Hz
 
 wire [11:0] rgb_colors, rgb_gradients;
 wire [5:0] rgb_bars6;
 
-colors    #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) pat0(vc, hc, rgb_colors);
-colorbars #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) pat1(vc, hc, rgb_bars6);
-gradients #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) pat2(vc, hc, rgb_gradients);
+colors    #(.width(WIDTH), .height(HEIGHT)) pat0(clk, x, y, rgb_colors);
+colorbars #(.width(WIDTH), .height(HEIGHT)) pat1(x, y, rgb_bars6);
+gradients #(.width(WIDTH), .height(HEIGHT)) pat2(x, y, rgb_gradients);
 
 // colorbars produces 2 bits per channel; repeat each 2-bit value to fill
 // 4 bits (e.g. 2'b11 -> 4'b1111) so full-scale colours reach full brightness.
@@ -103,7 +126,7 @@ wire [11:0] rgb_bars = {rgb_bars6[5:4], rgb_bars6[5:4],
 
 reg [1:0] sel = (PATTERN < 3) ? PATTERN : 0;
 reg [15:0] frames = 0;
-wire end_of_frame = (hc == hpixels - 1) && (vc == vlines - 1);
+wire end_of_frame = (hc == HPIXELS - 1) && (vc == VLINES - 1);
 
 always @(posedge clk)
 begin
@@ -119,9 +142,35 @@ begin
 	end
 end
 
-assign rgb = (sel == 0) ? rgb_colors :
-             (sel == 1) ? rgb_bars :
-                          rgb_gradients;
+// Two register stages between the counters and the pins, so each stage's
+// logic fits in one 9.26 ns pixel at 108 MHz:
+//   stage 1: register each pattern's colour and the sync pulse flags
+//   stage 2: select the pattern and register the video outputs
+// Registering the outputs also makes every colour and sync bit change on the
+// same clock edge, so differing logic delays can't put glitches at colour
+// edges. Colour and syncs are delayed equally (2 pixels), which the monitor
+// can't see.
+reg [11:0] colors_q, gradients_q;
+reg [11:0] bars_q;
+reg        hpulse_q, vpulse_q;
+
+always @(posedge clk)
+begin
+	colors_q    <= rgb_colors;
+	bars_q      <= rgb_bars;
+	gradients_q <= rgb_gradients;
+	hpulse_q    <= (hc < HPULSE);
+	vpulse_q    <= (vc < VPULSE);
+end
+
+always @(posedge clk)
+begin
+	rgb   <= (sel == 0) ? colors_q :
+	         (sel == 1) ? bars_q :
+	                      gradients_q;
+	hsync <= SYNC_ACTIVE_HIGH ? hpulse_q : !hpulse_q;
+	vsync <= SYNC_ACTIVE_HIGH ? vpulse_q : !vpulse_q;
+end
 
 assign D1 = (sel == 0);
 assign D2 = (sel == 1);
@@ -129,4 +178,3 @@ assign D3 = (sel == 2);
 assign D4 = 0;
 
 endmodule
-
