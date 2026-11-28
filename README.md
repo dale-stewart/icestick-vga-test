@@ -10,9 +10,9 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
 | File          | Purpose |
 |---------------|---------|
-| `vga.v`       | Top level (`vga`): PLL, sync counters, sync outputs, LEDs, pattern select |
+| `vga.v`       | Top level (`vga`): PLL, sync counters, sync outputs, LEDs, pattern select and cycling |
 | `gradients.v` | `gradients` pattern: 16-step red, green, blue and grey ramps |
-| `colors.v`    | `colors` pattern: all 4,096 colours on one screen (default) |
+| `colors.v`    | `colors` pattern: all 4,096 colours on one screen |
 | `colorbars.v` | `colorbars` pattern: vertical colour bars |
 | `vga.pcf`     | Pin constraints |
 | `Makefile`    | Build and program |
@@ -49,13 +49,20 @@ Both syncs are active low. Outside the active area the pattern outputs black.
 
 ### Test patterns
 
-The `PATTERN` parameter in `vga.v` selects the pattern:
+All three patterns run at once, and the `PATTERN` parameter in `vga.v`
+chooses which one reaches the output:
 
-| `PATTERN` | Module      | Colour depth |
-|-----------|-------------|--------------|
-| 0         | `colors`    | 4 bits per channel (default) |
-| 1         | `colorbars` | 2 bits per channel |
-| 2         | `gradients` | 4 bits per channel |
+| `PATTERN` | Shows                                   | Colour depth       | LED |
+|-----------|-----------------------------------------|--------------------|-----|
+| 0         | `colors` only                           | 4 bits per channel | D1  |
+| 1         | `colorbars` only                        | 2 bits per channel | D2  |
+| 2         | `gradients` only                        | 4 bits per channel | D3  |
+| 3         | Cycles 0 → 1 → 2 → 0 … (default)        | —                  | D1–D3 follow the pattern |
+
+When cycling, each pattern stays on for `SECONDS_PER_PATTERN` seconds
+(default 5). The frame rate is about 60.3 Hz, so 5 seconds is 300 frames.
+Patterns change only at the end of a frame, so the picture never tears
+mid-screen.
 
 - **`gradients`** splits the screen into four 120-line bands: red, green, blue
   and grey. Each band is a 16-step ramp from off to full brightness, 32 pixels
@@ -81,7 +88,8 @@ blue). `vga.v` repeats each 2-bit value to fill 4 bits (`11` → `1111`,
 - The counters' reset, `clr`, is tied low inside the design rather than
   connected to a pin, so it can't float. The iCE40's registers start at 0
   after configuration, so the counters need no external reset.
-- LEDs D1–D4 are held off. D5 lights when the PLL has locked.
+- LEDs D1–D3 show the pattern on screen: D1 = `colors`, D2 = `colorbars`,
+  D3 = `gradients`. D4 is held off. D5 lights when the PLL has locked.
 
 ## Connections: iCEstick → PmodVGA
 
@@ -142,7 +150,9 @@ Requires `yosys`, `nextpnr-ice40` and the IceStorm tools (`icepack`,
     make          # synthesise, place and route, pack, and program the flash
     make clean    # remove vga.json, vga.txt and vga.bin
 
-To change pattern, edit `parameter PATTERN` in `vga.v` and run `make` again.
+To show one pattern instead of cycling, or to change the cycle time, edit
+`parameter PATTERN` or `parameter SECONDS_PER_PATTERN` in `vga.v` and run
+`make` again.
 
 ### USB permissions (Linux)
 

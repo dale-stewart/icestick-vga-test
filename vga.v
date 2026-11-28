@@ -80,34 +80,53 @@ end
 assign hsync = (hc < hpulse) ? 0:1;
 assign vsync = (vc < vpulse) ? 0:1;
 
-assign D1 = 0;
-assign D2 = 0;
-assign D3 = 0;
+// Test patterns: 0 = colors (all 4096 colours), 1 = colorbars, 2 = gradients.
+// PATTERN 0-2 shows that pattern only. PATTERN 3 cycles through all three,
+// changing every SECONDS_PER_PATTERN seconds at the end of a frame so the
+// picture never tears mid-screen. LEDs D1-D3 show which pattern is on.
+parameter PATTERN = 3;
+parameter SECONDS_PER_PATTERN = 5;
+parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // ~60.3 Hz frame rate
+
+wire [11:0] rgb_colors, rgb_gradients;
+wire [5:0] rgb_bars6;
+
+colors    #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) pat0(vc, hc, rgb_colors);
+colorbars #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) pat1(vc, hc, rgb_bars6);
+gradients #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) pat2(vc, hc, rgb_gradients);
+
+// colorbars produces 2 bits per channel; repeat each 2-bit value to fill
+// 4 bits (e.g. 2'b11 -> 4'b1111) so full-scale colours reach full brightness.
+wire [11:0] rgb_bars = {rgb_bars6[5:4], rgb_bars6[5:4],
+                        rgb_bars6[3:2], rgb_bars6[3:2],
+                        rgb_bars6[1:0], rgb_bars6[1:0]};
+
+reg [1:0] sel = (PATTERN < 3) ? PATTERN : 0;
+reg [15:0] frames = 0;
+wire end_of_frame = (hc == hpixels - 1) && (vc == vlines - 1);
+
+always @(posedge clk)
+begin
+	if (PATTERN == 3 && end_of_frame)
+	begin
+		if (frames == FRAMES_PER_PATTERN - 1)
+		begin
+			frames <= 0;
+			sel <= (sel == 2) ? 2'd0 : sel + 2'd1;
+		end
+		else
+			frames <= frames + 1;
+	end
+end
+
+assign rgb = (sel == 0) ? rgb_colors :
+             (sel == 1) ? rgb_bars :
+                          rgb_gradients;
+
+assign D1 = (sel == 0);
+assign D2 = (sel == 1);
+assign D3 = (sel == 2);
 assign D4 = 0;
-
-// Test pattern: 0 = colors (all 4096 colours), 1 = colorbars, 2 = gradients.
-// colorbars produces 2 bits per channel; each 2-bit value is repeated to
-// fill 4 bits (e.g. 2'b11 -> 4'b1111) so full-scale colours reach full
-// brightness.
-parameter PATTERN = 0;
-
-wire [5:0] rgb6;
-
-generate
-	if (PATTERN == 0)
-	begin
-		colors #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb);
-	end
-	else if (PATTERN == 1)
-	begin
-		colorbars #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb6);
-		assign rgb = {rgb6[5:4], rgb6[5:4], rgb6[3:2], rgb6[3:2], rgb6[1:0], rgb6[1:0]};
-	end
-	else
-	begin
-		gradients #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb);
-	end
-endgenerate
 
 endmodule
 
