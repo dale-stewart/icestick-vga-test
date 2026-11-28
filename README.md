@@ -73,8 +73,8 @@ The `PATTERN` parameter in `vga.v` selects the pattern:
   magenta, red, blue, black.
 
 `colorbars` produces 6-bit colour (`[5:4]` red, `[3:2]` green, `[1:0]`
-blue). `vga.v` puts that on the upper two bits of each channel and holds the
-lower two bits at 0.
+blue). `vga.v` repeats each 2-bit value to fill 4 bits (`11` → `1111`,
+`10` → `1010`, `01` → `0101`), so full-scale colours reach full brightness.
 
 ### Reset and LEDs
 
