@@ -274,7 +274,7 @@ board were flipped over.
 | iCEstick headers | 1.2 mm holes (KiCad's standard is 1.0 mm), so the pins can line up with the sockets while they're soldered |
 | Orientation | Seen from the top: USB end of the iCEstick to the left, PmodVGA to the right, PmodVGA J1 above J2 |
 
-### Check the fit before ordering
+### Fit
 
 The connector positions come from measurements of one iCEstick and one
 PmodVGA, not from published drawings:
@@ -285,9 +285,13 @@ PmodVGA, not from published drawings:
 | iCEstick J2 pins 1–6, in from the J1/J3 pin 1 column | 5.8 mm, centred between J1 and J3 |
 | PmodVGA J1 pin 1 to J2 pin 1 | 22.0 mm |
 
-The measurements disagreed by up to about 0.5 mm, more than the pins can
-take up. Before ordering, print `pcb/docs/fit-check.pdf` at 100% (actual
-size) and check:
+The first measurements disagreed by up to about 0.5 mm, more than the pins
+can take up, so these were checked with a 1:1 print of
+`pcb/docs/fit-check.pdf`. It matched the iCEstick and the PmodVGA in
+November 2026, before any boards were made.
+
+To repeat the check, for example with another iCEstick or after changing
+the design, print the PDF at 100% (actual size) and check:
 
 1. The 30 mm scale bar measures 30 mm. If it doesn't, the printer scaled the
    page.
