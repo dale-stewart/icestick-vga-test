@@ -8,7 +8,7 @@ module colorbars
     (
     input [9:0] vc,
     input [9:0] hc,
-    output [5:0] rgb
+    output reg [5:0] rgb
     );
 
     always @(hc,vc)
