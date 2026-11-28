@@ -12,9 +12,11 @@ module vga(
 	output wire D5
 	);
 
-// Output resolution: 0 = 640x480 @ 60 Hz, 1 = 1280x1024 @ 60 Hz (SXGA).
+// Output resolution, all at about 60 Hz:
+//   0 = 640x480 (VGA), 1 = 800x600 (SVGA), 2 = 1024x768 (XGA),
+//   3 = 1280x1024 (SXGA)
 // See vga_timing.vh for the timing of each.
-parameter RESOLUTION = 1;
+parameter RESOLUTION = 3;
 
 `include "vga_timing.vh"
 
@@ -24,15 +26,21 @@ wire clk;
 // registers start at 0 after configuration, so no external reset is needed.
 wire clr = 1'b0;
 
-// Pixel clock from the 12 MHz oscillator:
+// Pixel clock from the 12 MHz oscillator (settings from icepll):
 //   12 MHz * (DIVF+1) / ((DIVR+1) * 2^DIVQ)
-//   640x480:   12 * 67 / (2 * 16) = 25.125 MHz
-//   1280x1024: 12 * 72 / (1 * 8)  = 108 MHz
+//   640x480:   12 * 67 / (2 * 16) = 25.125 MHz  (standard 25.175)
+//   800x600:   12 * 53 / (1 * 16) = 39.75 MHz   (standard 40)
+//   1024x768:  12 * 87 / (1 * 16) = 65.25 MHz   (standard 65)
+//   1280x1024: 12 * 72 / (1 * 8)  = 108 MHz     (exact)
+localparam [3:0] PLL_DIVR = (RESOLUTION == 3) ? 0  : (RESOLUTION == 2) ? 0  : (RESOLUTION == 1) ? 0  : 1;
+localparam [6:0] PLL_DIVF = (RESOLUTION == 3) ? 71 : (RESOLUTION == 2) ? 86 : (RESOLUTION == 1) ? 52 : 66;
+localparam [2:0] PLL_DIVQ = (RESOLUTION == 3) ? 3  : (RESOLUTION == 2) ? 4  : (RESOLUTION == 1) ? 4  : 4;
+
   SB_PLL40_CORE #(.FEEDBACK_PATH("SIMPLE"),
                   .PLLOUT_SELECT("GENCLK"),
-                  .DIVR((RESOLUTION == 1) ? 4'b0000 : 4'b0001),
-                  .DIVF((RESOLUTION == 1) ? 7'b1000111 : 7'b1000010),
-                  .DIVQ((RESOLUTION == 1) ? 3'b011 : 3'b100),
+                  .DIVR(PLL_DIVR),
+                  .DIVF(PLL_DIVF),
+                  .DIVQ(PLL_DIVQ),
                   .FILTER_RANGE(3'b001)
                  ) uut (
                          .REFERENCECLK(pclk),
@@ -109,7 +117,7 @@ localparam HEIGHT = VFP - VBP;     // active lines per frame
 // picture never tears mid-screen. LEDs D1-D3 show which pattern is on.
 parameter PATTERN = 3;
 parameter SECONDS_PER_PATTERN = 5;
-parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // both resolutions run at ~60 Hz
+parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // every resolution runs at ~60 Hz
 
 wire [11:0] rgb_colors, rgb_gradients;
 wire [5:0] rgb_bars6;

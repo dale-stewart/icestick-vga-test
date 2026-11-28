@@ -1,8 +1,9 @@
 # iCEstick VGA Test
 
 A Verilog VGA test-pattern demo for the Lattice iCEstick (iCE40-HX1K), driving
-a Digilent PmodVGA board. It outputs 1280×1024 (SXGA) or 640×480 video at
-60 Hz, with 4 bits per colour channel (4,096 colours) and three test patterns.
+a Digilent PmodVGA board. It outputs 640×480, 800×600, 1024×768 or
+1280×1024 video at 60 Hz, with 4 bits per colour channel (4,096 colours) and
+three test patterns.
 
 Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
@@ -23,13 +24,16 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
 The `RESOLUTION` parameter in `vga.v` picks the video mode:
 
-| `RESOLUTION` | Mode | Pixel clock | Frame rate | Syncs |
+| `RESOLUTION` | Mode | Pixel clock (standard) | Frame rate | Syncs |
 |---|---|---|---|---|
-| 1 (default) | 1280×1024 (VESA SXGA) | 108 MHz | 60.0 Hz | active high |
-| 0 | 640×480 | 25.125 MHz | 60.3 Hz | active low |
+| 0 | 640×480 (VGA) | 25.125 MHz (25.175) | 60.3 Hz | active low |
+| 1 | 800×600 (SVGA) | 39.75 MHz (40) | 59.9 Hz | active high |
+| 2 | 1024×768 (XGA) | 65.25 MHz (65) | 60.2 Hz | active low |
+| 3 (default) | 1280×1024 (SXGA) | 108 MHz (108) | 60.0 Hz | active high |
 
-Use 640×480 for a monitor that can't do SXGA, or if the wiring struggles at
-108 MHz (soft or ghosted edges on the colour bars are the usual sign).
+SVGA, XGA and SXGA use the VESA 60 Hz timings. Use a lower resolution for a
+monitor that can't do SXGA, or if the wiring struggles at 108 MHz (soft or
+ghosted edges on the colour bars are the usual sign).
 
 ### Pixel clock
 
@@ -37,26 +41,29 @@ The iCEstick's 12 MHz oscillator (pin 21) feeds an `SB_PLL40_CORE`:
 
     12 MHz × (DIVF+1) / ((DIVR+1) × 2^DIVQ)
 
-    1280×1024: 12 × 72 / (1 × 8)  = 108 MHz      (DIVR 0, DIVF 71, DIVQ 3)
     640×480:   12 × 67 / (2 × 16) = 25.125 MHz   (DIVR 1, DIVF 66, DIVQ 4)
+    800×600:   12 × 53 / (1 × 16) = 39.75 MHz    (DIVR 0, DIVF 52, DIVQ 4)
+    1024×768:  12 × 87 / (1 × 16) = 65.25 MHz    (DIVR 0, DIVF 86, DIVQ 4)
+    1280×1024: 12 × 72 / (1 × 8)  = 108 MHz      (DIVR 0, DIVF 71, DIVQ 3)
 
-108 MHz is exactly the SXGA pixel clock. 25.125 MHz is close enough to the
-standard 25.175 MHz for monitors to lock on. The PLL's `LOCK` output drives
-LED D5.
+These are the closest the PLL can get to each standard clock (found with
+`icepll`). Only 108 MHz is exact; the others are within 0.6%, and the frame
+rate moves by the same amount, which monitors accept. The PLL's `LOCK`
+output drives LED D5.
 
 ### Timing
 
 `hc` and `vc` count pixels and lines from the start of the sync pulse.
-`vga_timing.vh` holds the numbers for both modes:
+`vga_timing.vh` holds the numbers for every mode:
 
-| | 1280×1024 | 640×480 |
-|---|---|---|
-| Pixels per line | 1,688 | 800 |
-| hsync pulse | `hc` 0–111 (112) | `hc` 0–95 (96) |
-| Active pixels | `hc` 360–1639 (1,280) | `hc` 144–783 (640) |
-| Lines per frame | 1,066 | 521 |
-| vsync pulse | `vc` 0–2 (3) | `vc` 0–1 (2) |
-| Active lines | `vc` 41–1064 (1,024) | `vc` 31–510 (480) |
+| | 640×480 | 800×600 | 1024×768 | 1280×1024 |
+|---|---|---|---|---|
+| Pixels per line | 800 | 1,056 | 1,344 | 1,688 |
+| hsync pulse (`hc`) | 0–95 | 0–127 | 0–135 | 0–111 |
+| Active pixels (`hc`) | 144–783 | 216–1015 | 296–1319 | 360–1639 |
+| Lines per frame | 521 | 628 | 806 | 1,066 |
+| vsync pulse (`vc`) | 0–1 | 0–3 | 0–5 | 0–2 |
+| Active lines (`vc`) | 31–510 | 27–626 | 35–802 | 41–1064 |
 
 Outside the active area the output is black.
 
@@ -103,26 +110,37 @@ chooses which one reaches the output:
 | 3         | Cycles 0 → 1 → 2 → 0 … (default)        | —                  | D1–D3 follow the pattern |
 
 When cycling, each pattern stays on for `SECONDS_PER_PATTERN` seconds
-(default 5). Both modes run at about 60 Hz, so 5 seconds is 300 frames.
+(default 5). Every mode runs at about 60 Hz, so 5 seconds is 300 frames.
 Patterns change only at the end of a frame, so the picture never tears
 mid-screen.
 
-Sizes are given as 1280×1024 / 640×480.
+Each pattern scales to the resolution:
 
-- **`gradients`** splits the screen into four bands (256 / 120 lines): red,
-  green, blue and grey. Each band is a 16-step ramp from off to full
-  brightness (64 / 32 pixels per step), with a black margin two steps wide on
-  each side. Every step should look different. Uneven or repeated steps mean
-  a colour bit is missing or two bits are swapped.
-- **`colors`** shows every one of the 4,096 colours. The screen is a grid of
-  128 × 32 cells (10 × 32 / 5 × 15 pixels each), grouped into 16 tiles of
-  16 × 16 cells, 8 across and 2 down. Each tile has one red level: 0–7 left
-  to right along the top, 8–15 along the bottom. Within a tile, blue
-  increases left to right and green increases top to bottom. The cell column
-  and row come from small counters that step with `x` and `y`; dividing `x`
-  and `y` instead would be too slow at 108 MHz.
-- **`colorbars`** shows eight bars (160 / 80 pixels wide): white, yellow,
-  cyan, green, magenta, red, blue, black.
+| | 640×480 | 800×600 | 1024×768 | 1280×1024 |
+|---|---|---|---|---|
+| `colors` cell size | 5 × 15 | 6 × 18 | 8 × 24 | 10 × 32 |
+| `colors` border | none | 16 px each side, 12 lines top and bottom | none | none |
+| `gradients` step width | 32 | 32 | 32 | 64 |
+| `gradients` side margins | 64 | 144 | 256 | 128 |
+| `gradients` band height | 120 | 150 | 192 | 256 |
+| `colorbars` bar width | 80 | 100 | 128 | 160 |
+
+- **`gradients`** splits the screen into four equal bands: red, green, blue
+  and grey. Each band is a 16-step ramp from off to full brightness, centred
+  with a black margin on each side. The step width is the largest power of
+  two no more than a twentieth of the screen width, so each step is a simple
+  shift of `x`. Every step should look different. Uneven or repeated steps
+  mean a colour bit is missing or two bits are swapped.
+- **`colors`** shows every one of the 4,096 colours as a grid of 128 × 32
+  cells, using the largest whole-pixel cell that fits. If the screen isn't
+  an exact multiple, as at 800×600, the grid is centred with a black border.
+  The cells form 16 tiles of 16 × 16 cells, 8 across and 2 down. Each tile
+  has one red level: 0–7 left to right along the top, 8–15 along the bottom.
+  Within a tile, blue increases left to right and green increases top to
+  bottom. The cell column and row come from small counters that step with
+  `x` and `y`; dividing `x` and `y` instead would be too slow at 108 MHz.
+- **`colorbars`** shows eight equal bars: white, yellow, cyan, green,
+  magenta, red, blue, black.
 
 `colorbars` produces 6-bit colour (`[5:4]` red, `[3:2]` green, `[1:0]`
 blue). `vga.v` repeats each 2-bit value to fill 4 bits (`11` → `1111`,
@@ -203,12 +221,14 @@ cycle time, edit `parameter RESOLUTION`, `parameter PATTERN` or
 
 Requires Icarus Verilog (`iverilog`, `vvp`).
 
-    make test           # run all tests at both resolutions (about 2½ minutes)
-    make test-colors    # run one test at both resolutions: colors, colorbars, gradients or vga
+    make -j test          # run every test at every resolution, in parallel (about 2 minutes)
+    make test-colors      # one test at every resolution: colors, colorbars, gradients or vga
+    make run-colors-xga   # one test at one resolution: vga, svga, xga or sxga
 
-Each test is a self-checking testbench in `sim/`, run once at 640×480 and
-once at 1280×1024. It prints `PASS`, or shows the first few mismatches and
-stops `make` with an error.
+Each test is a self-checking testbench in `sim/`, run at all four
+resolutions (16 runs in all). It prints `PASS`, or shows the first few
+mismatches and stops `make` with an error. Without `-j` the runs go one at a
+time, which takes several minutes.
 
 | Test             | Checks |
 |------------------|--------|

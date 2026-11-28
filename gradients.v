@@ -2,9 +2,12 @@
 //
 // The active area is split into four equal horizontal bands: red, green,
 // blue and grey. Each band is a 16-step ramp from level 0 to 15, centred
-// with a black margin two steps wide on each side:
+// with a black margin each side. The step width is the largest power of two
+// no more than width / 20, so each step is a simple shift of x:
 //
-//   640 x 480:   32-pixel steps, 64-pixel margins, 120-line bands
+//   640 x 480:   32-pixel steps,  64-pixel margins, 120-line bands
+//   800 x 600:   32-pixel steps, 144-pixel margins, 150-line bands
+//   1024 x 768:  32-pixel steps, 256-pixel margins, 192-line bands
 //   1280 x 1024: 64-pixel steps, 128-pixel margins, 256-line bands
 //
 // Every step should look distinct; uneven or repeated steps point to a
@@ -24,9 +27,10 @@ module gradients
     output reg [11:0] rgb       // [11:8] red, [7:4] green, [3:0] blue
     );
 
-    localparam STEP_SHIFT = (width == 1280) ? 6 : 5;   // step = width / 20
+    localparam STEP_SHIFT = (width / 20 >= 64) ? 6 :
+                            (width / 20 >= 32) ? 5 : 4;
     localparam STEP   = 1 << STEP_SHIFT;
-    localparam MARGIN = 2 * STEP;
+    localparam MARGIN = (width - 16 * STEP) / 2;
     localparam BAND   = height / 4;
 
     wire [10:0] ramp_x = x - MARGIN;        // 0..16*STEP-1 inside the ramp

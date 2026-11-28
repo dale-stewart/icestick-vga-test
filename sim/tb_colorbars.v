@@ -5,7 +5,8 @@
 // (eight equal bars: white, yellow, cyan, green, magenta, red, blue, black)
 // and that the blanking area is black.
 //
-// RESOLUTION (0 = 640x480, 1 = 1280x1024) is set from the Makefile.
+// RESOLUTION (0 = 640x480, 1 = 800x600, 2 = 1024x768, 3 = 1280x1024) is set
+// from the Makefile.
 
 `timescale 1ns / 1ps
 

@@ -4,7 +4,7 @@
 // with FRAMES_PER_PATTERN shortened to 2 so the cycle completes quickly.
 // An independent pixel/line counter in the testbench checks, on every clock:
 //   - hsync and vsync pulse for the right number of pixels and lines, with
-//     the right polarity (low at 640x480, high at 1280x1024)
+//     the right polarity (high at 800x600 and 1280x1024, low otherwise)
 //   - the picture sits exactly in the active area: everything outside it is
 //     black, and colour-bar frames match the testbench's own model pixel
 //     for pixel (so a wrong porch or a shifted picture is caught)
@@ -19,7 +19,8 @@
 // The expected timing is written out here from the VESA modes, independently
 // of vga_timing.vh, so a mistake in that file can't hide itself.
 //
-// RESOLUTION (0 = 640x480, 1 = 1280x1024) is set from the Makefile.
+// RESOLUTION (0 = 640x480, 1 = 800x600, 2 = 1024x768, 3 = 1280x1024) is set
+// from the Makefile.
 
 `timescale 1ns / 1ps
 
@@ -28,16 +29,17 @@ module tb_vga;
     parameter RESOLUTION = 0;
 
     // Timing as widths: sync pulse, back porch, active, front porch.
-    //                                     1280x1024 : 640x480
-    localparam H_SYNC   = (RESOLUTION == 1) ?  112 :  96;
-    localparam H_BACK   = (RESOLUTION == 1) ?  248 :  48;
-    localparam H_ACTIVE = (RESOLUTION == 1) ? 1280 : 640;
-    localparam H_FRONT  = (RESOLUTION == 1) ?   48 :  16;
-    localparam V_SYNC   = (RESOLUTION == 1) ?    3 :   2;
-    localparam V_BACK   = (RESOLUTION == 1) ?   38 :  29;
-    localparam V_ACTIVE = (RESOLUTION == 1) ? 1024 : 480;
-    localparam V_FRONT  = (RESOLUTION == 1) ?    1 :  10;
-    localparam SYNC_HIGH = (RESOLUTION == 1);   // sync pulse polarity
+    // SVGA, XGA and SXGA are the VESA 60 Hz modes.
+    //                              1280x1024                1024x768                 800x600   640x480
+    localparam H_SYNC   = (RESOLUTION == 3) ?  112 : (RESOLUTION == 2) ?  136 : (RESOLUTION == 1) ? 128 :  96;
+    localparam H_BACK   = (RESOLUTION == 3) ?  248 : (RESOLUTION == 2) ?  160 : (RESOLUTION == 1) ?  88 :  48;
+    localparam H_ACTIVE = (RESOLUTION == 3) ? 1280 : (RESOLUTION == 2) ? 1024 : (RESOLUTION == 1) ? 800 : 640;
+    localparam H_FRONT  = (RESOLUTION == 3) ?   48 : (RESOLUTION == 2) ?   24 : (RESOLUTION == 1) ?  40 :  16;
+    localparam V_SYNC   = (RESOLUTION == 3) ?    3 : (RESOLUTION == 2) ?    6 : (RESOLUTION == 1) ?   4 :   2;
+    localparam V_BACK   = (RESOLUTION == 3) ?   38 : (RESOLUTION == 2) ?   29 : (RESOLUTION == 1) ?  23 :  29;
+    localparam V_ACTIVE = (RESOLUTION == 3) ? 1024 : (RESOLUTION == 2) ?  768 : (RESOLUTION == 1) ? 600 : 480;
+    localparam V_FRONT  = (RESOLUTION == 3) ?    1 : (RESOLUTION == 2) ?    3 : (RESOLUTION == 1) ?   1 :  10;
+    localparam SYNC_HIGH = (RESOLUTION == 3) || (RESOLUTION == 1);   // sync pulse polarity
     localparam H_TOTAL  = H_SYNC + H_BACK + H_ACTIVE + H_FRONT;
     localparam V_TOTAL  = V_SYNC + V_BACK + V_ACTIVE + V_FRONT;
 
@@ -78,7 +80,9 @@ module tb_vga;
     initial begin
         // PLL: 12 MHz * (DIVF+1) / ((DIVR+1) * 2^DIVQ)
         pixel_mhz = 12.0 * (dut.uut.DIVF + 1) / ((dut.uut.DIVR + 1) * (1 << dut.uut.DIVQ));
-        expected_mhz = (RESOLUTION == 1) ? 108.0 : 25.125;
+        // nearest the PLL can make to 108, 65, 40 and 25.175 MHz
+        expected_mhz = (RESOLUTION == 3) ? 108.0 : (RESOLUTION == 2) ? 65.25 :
+                       (RESOLUTION == 1) ? 39.75 : 25.125;
         bar_colour[0] = 12'hfff;    // white
         bar_colour[1] = 12'hff0;    // yellow
         bar_colour[2] = 12'h0ff;    // cyan

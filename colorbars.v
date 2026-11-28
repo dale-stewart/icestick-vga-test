@@ -1,8 +1,8 @@
 // Colour bar test pattern, 2 bits per channel.
 //
 // Eight equal-width vertical bars across the active area: white, yellow,
-// cyan, green, magenta, red, blue, black (80 pixels each at 640x480, 160 at
-// 1280x1024). Black outside the active area.
+// cyan, green, magenta, red, blue, black (80, 100, 128 or 160 pixels each at
+// 640x480, 800x600, 1024x768 or 1280x1024). Black outside the active area.
 //
 // x and y are the position within the active area (see vga.v); outside it
 // they are >= width or >= height.

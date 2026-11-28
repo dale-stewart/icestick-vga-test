@@ -2,11 +2,13 @@
 //
 // Scans every pixel of one frame, driving x and y the way vga.v's position
 // counters do, and checks each active pixel against the expected ramp (four
-// equal bands: red, green, blue, grey; 16 steps of width/20 pixels with a
-// two-step black margin each side) and that the blanking area is black.
+// equal bands: red, green, blue, grey; 16 steps, each the largest power of
+// two no more than width/20 pixels, centred with black margins) and that the
+// blanking area is black.
 // Also checks that every band reaches all 16 levels.
 //
-// RESOLUTION (0 = 640x480, 1 = 1280x1024) is set from the Makefile.
+// RESOLUTION (0 = 640x480, 1 = 800x600, 2 = 1024x768, 3 = 1280x1024) is set
+// from the Makefile.
 
 `timescale 1ns / 1ps
 
@@ -15,7 +17,8 @@ module tb_gradients;
     parameter RESOLUTION = 0;
     `include "vga_timing.vh"
     localparam WIDTH = HFP - HBP, HEIGHT = VFP - VBP;
-    localparam STEP = WIDTH / 20, MARGIN = 2 * STEP, BAND = HEIGHT / 4;
+    localparam BAND = HEIGHT / 4;
+    integer STEP, MARGIN;
 
     reg  [10:0] x, y;
     wire [11:0] rgb;
@@ -29,6 +32,12 @@ module tb_gradients;
     initial begin
         for (i = 0; i < 64; i = i + 1)
             seen[i] = 0;
+
+        // largest power of two no more than WIDTH / 20
+        STEP = 1;
+        while (STEP * 2 <= WIDTH / 20)
+            STEP = STEP * 2;
+        MARGIN = (WIDTH - 16 * STEP) / 2;
 
         for (v = 0; v < VLINES; v = v + 1)
             for (h = 0; h < HPIXELS; h = h + 1) begin
