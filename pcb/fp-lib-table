@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "icestick-pmodvga")(type "KiCad")(uri "${KIPRJMOD}/icestick-pmodvga.pretty")(options "")(descr "iCEstick to PmodVGA adaptor footprints"))
+)

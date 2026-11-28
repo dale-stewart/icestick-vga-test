@@ -23,6 +23,7 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 | `vga.pcf`     | Pin constraints |
 | `Makefile`    | Build, program and run the simulation tests |
 | `sim/`        | Self-checking simulation testbenches (see Simulation tests) |
+| `pcb/`        | KiCad design for an adaptor board (see Adaptor PCB) |
 
 ### Resolution
 
@@ -189,6 +190,9 @@ The PmodVGA has two 12-pin connectors (J1 and J2) and 4 bits per channel. The
 iCEstick's single Pmod header (J2) carries the upper two bits of each channel
 and the syncs. Its 10-pin side header J3 carries the lower two bits.
 
+These tables are for wiring by hand. The [adaptor PCB](#adaptor-pcb) makes
+the same connections on a board.
+
 ### Upper bits and syncs: iCEstick Pmod header J2
 
 | iCEstick J2 pin | FPGA pin | Signal   | PmodVGA connector | PmodVGA pin | PmodVGA signal |
@@ -233,6 +237,134 @@ The J3 pin numbers follow the iCEstick user manual. Check which end is pin 1
 against the board's silkscreen before wiring.
 
 PmodVGA J2 pins 9 and 10 are not connected.
+
+## Adaptor PCB
+
+`pcb/` holds a small two-layer board, designed in KiCad 10, that replaces the
+hand wiring. It plugs onto the iCEstick's J1, J2 and J3 sockets and takes the
+PmodVGA in two right-angle sockets, so the PmodVGA lies flat beside the
+stick in the same plane as the adaptor. It makes the same connections as the
+tables above, so the FPGA design doesn't change.
+
+![3D render of the adaptor board](pcb/docs/board-3d.png)
+
+### Circuit
+
+<img src="pcb/docs/schematic.png" alt="Schematic: iCEstick J1, J2 and J3 headers joined by net labels to the PmodVGA J1 and J2 sockets" width="720">
+
+- **J1, J2 and J3** are male headers on the underside. They plug into the
+  iCEstick's sockets of the same names. J1 carries only 3.3 V and ground;
+  it is there to hold the adaptor level.
+- **J4 and J5** are right-angle sockets for the PmodVGA's J1 and J2.
+- The 3.3 V and ground pins of all five connectors are joined, as they are
+  when wired by hand.
+
+### Board
+
+<img src="pcb/docs/board-top.png" alt="Top view of the adaptor board" width="400"> <img src="pcb/docs/board-bottom.png" alt="Underside of the adaptor board, showing the J1, J2 and J3 headers" width="400">
+
+Top (left) and underside (right). The underside view is mirrored, as if the
+board were flipped over.
+
+| | |
+|---|---|
+| Size | 40.5 × 41.6 mm, 2 mm corner radius |
+| Layers | 2, with GND fill on both sides joined by stitching vias |
+| Tracks | 0.25 mm signals, 0.4 mm 3.3 V and ground, 0.2 mm clearance |
+| iCEstick headers | 1.2 mm holes (KiCad's standard is 1.0 mm), so the pins can line up with the sockets while they're soldered |
+| Orientation | Seen from the top: USB end of the iCEstick to the left, PmodVGA to the right, PmodVGA J1 above J2 |
+
+### Check the fit before ordering
+
+The connector positions come from measurements of one iCEstick and one
+PmodVGA, not from published drawings:
+
+| Dimension | Value used |
+|---|---|
+| iCEstick J1 to J3, pin centre to pin centre | 21.8 mm |
+| iCEstick J2 pins 1–6, in from the J1/J3 pin 1 column | 5.8 mm, centred between J1 and J3 |
+| PmodVGA J1 pin 1 to J2 pin 1 | 22.0 mm |
+
+The measurements disagreed by up to about 0.5 mm, more than the pins can
+take up. Before ordering, print `pcb/docs/fit-check.pdf` at 100% (actual
+size) and check:
+
+1. The 30 mm scale bar measures 30 mm. If it doesn't, the printer scaled the
+   page.
+2. With the drawing laid over the iCEstick, USB end to the left, each
+   crosshair sits over a socket hole of J1, J2 and J3.
+3. Held against the drawing's right edge, the PmodVGA's pins line up with
+   the ticks, J1's upper row with the upper six ticks and J2's with the lower
+   six.
+
+If anything is off, change the measurements at the top of
+`pcb/tools/gen_board.py` and regenerate the board (see Regenerating the
+design below).
+
+### Parts
+
+| Ref | Part | Manufacturer | MPN | DigiKey | Mouser |
+|---|---|---|---|---|---|
+| J1, J3 | 1×10 male header, 2.54 mm | Samtec | TSW-110-07-G-S | 612-TSW-110-07-G-S-ND | 200-TSW11007GS |
+| J2 | 2×6 male header, 2.54 mm | Samtec | TSW-106-07-G-D | 612-TSW-106-07-G-D-ND | 200-TSW10607GD |
+| J4, J5 | 2×6 right-angle socket, 2.54 mm | Samtec | SSW-106-02-G-D-RA | 612-SSW-106-02-G-D-RA-ND | 200-SSW10602GDRA |
+
+The parts for one board came to $8.92 at DigiKey or $7.57 at Mouser in
+November 2026, and about $76 for ten boards at either. DigiKey had only 21
+of the right-angle sockets in stock, enough for ten boards; Mouser had
+3,175.
+
+`pcb/tools/costed_bom.py` exports the BOM from the schematic and prices it
+with live DigiKey and Mouser data, as in the hello-pcb project:
+
+    cd pcb && python3 tools/costed_bom.py --boards 1,10
+
+It writes `pcb/build/icestick-pmodvga-bom.csv` and
+`pcb/build/icestick-pmodvga-bom-costed.csv`, and needs API credentials in
+`~/.config/distributor-api.env` (`MOUSER_API_KEY`, `DIGIKEY_CLIENT_ID`,
+`DIGIKEY_CLIENT_SECRET`).
+
+### Assembly
+
+1. Solder the right-angle sockets J4 and J5 on the top, at the board's edge.
+2. Plug the long ends of the three male headers into the iCEstick's J1, J2
+   and J3. Set the adaptor on the short ends, top side up, with the headers'
+   plastic against its underside. Then solder the pins from the top.
+   Soldering them while they're plugged in lines them up with the sockets.
+3. Plug the PmodVGA into J4 and J5, components up, with its J1 in the upper
+   socket.
+
+### Ordering boards
+
+Upload `pcb/icestick-pmodvga.kicad_pcb` to [OSH Park](https://oshpark.com/).
+The copper fills in the file are up to date. After editing the board in
+KiCad, press **B** to refill them before saving.
+
+### Regenerating the design
+
+The footprints, schematic and board are made by scripts in `pcb/tools/`, so
+new measurements are a quick change. Regenerating overwrites the KiCad
+files, including any edits made in KiCad.
+
+    cd pcb
+    python3 tools/gen_footprints.py      # icestick-pmodvga.pretty/, from KiCad's library
+    python3 tools/gen_schematic.py       # icestick-pmodvga.kicad_sch
+    flatpak run --command=python3 org.kicad.KiCad tools/gen_board.py    # icestick-pmodvga.kicad_pcb
+    kicad-cli sch erc icestick-pmodvga.kicad_sch
+    kicad-cli pcb drc --schematic-parity --refill-zones icestick-pmodvga.kicad_pcb
+
+`gen_board.py` needs KiCad's own Python (here the Flatpak's), which has the
+`pcbnew` module. It places each connector so every pad lands on its measured
+position, then routes the board with a small built-in two-layer router.
+
+| File | Contents |
+|---|---|
+| `pcb/icestick-pmodvga.kicad_pro` | KiCad project |
+| `pcb/icestick-pmodvga.kicad_sch` | Schematic, with distributor part numbers on each symbol |
+| `pcb/icestick-pmodvga.kicad_pcb` | Board layout |
+| `pcb/icestick-pmodvga.pretty/` | The adaptor's footprints |
+| `pcb/tools/` | Generator scripts and the BOM pricing script |
+| `pcb/docs/` | Schematic image, board renders and the fit-check drawing |
 
 ## Building and programming
 
