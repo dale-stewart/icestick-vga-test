@@ -313,10 +313,41 @@ design below).
 | J2 | 2×6 male header, 2.54 mm | Samtec | TSW-106-07-G-D | 612-TSW-106-07-G-D-ND | 200-TSW10607GD |
 | J4, J5 | 2×6 right-angle socket, 2.54 mm | Samtec | SSW-106-02-G-D-RA | 612-SSW-106-02-G-D-RA-ND | 200-SSW10602GDRA |
 
-The parts for one board came to $8.92 at DigiKey or $7.57 at Mouser in
-November 2026, and about $76 for ten boards at either. DigiKey had only 21
-of the right-angle sockets in stock, enough for ten boards; Mouser had
-3,175.
+#### Cost
+
+Prices from the DigiKey and Mouser APIs on 2026-11-28, excluding shipping,
+tax and the PCB:
+
+| Ref | Qty | DigiKey each (1 / 10 boards) | Mouser each (1 / 10 boards) |
+|---|---|---|---|
+| J1, J3 | 2 | $0.99 / $0.84 | $0.84 / $0.84 |
+| J2 | 1 | $1.16 / $0.99 | $0.99 / $0.99 |
+| J4, J5 | 2 | $2.89 / $2.46 | $2.45 / $2.45 |
+| **Total, 1 board** | | **$8.92** | **$7.57** |
+| **Total, 10 boards** | | **$75.84** | **$75.70** |
+
+- The two right-angle sockets are about two thirds of the cost.
+- Mouser is cheaper for a single board; for ten, the two are within a few
+  cents.
+- DigiKey had only 21 right-angle sockets in stock, enough for ten boards;
+  Mouser had 3,175.
+- The ten-board totals price J4 and J5 as separate lines of 10, so buying
+  all 20 sockets together may reach a cheaper price break.
+
+OSH Park's 2-layer service charges $5 per square inch for a set of three
+boards, with free shipping (prices from docs.oshpark.com, 2026-11-28). The
+board is 40.5 × 41.6 mm, 2.61 sq in:
+
+| Order | PCBs | Connectors (Mouser) | Total | Per board |
+|---|---|---|---|---|
+| 1 board (3 PCBs, one set) | $13.06 | $7.57 | $20.63 | $20.63 |
+| 10 boards (12 PCBs, four sets) | $52.24 | $75.70 | $127.94 | $12.79 |
+
+- Super Swift (ships in 5 business days) costs twice as much: $26.12 a set.
+- After Dark (black board, clear mask) and 2 oz / 0.8 mm cost the same as
+  the standard service but take 12–21 days.
+- Medium Run ($1 per sq in) needs at least 100 sq in in multiples of 10 boards, so 40 boards
+  ($104.48, $2.61 each).
 
 `pcb/tools/costed_bom.py` exports the BOM from the schematic and prices it
 with live DigiKey and Mouser data, as in the hello-pcb project:
