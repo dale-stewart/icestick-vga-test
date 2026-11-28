@@ -436,3 +436,11 @@ On macOS you may need to unload any loaded FTDI driver kexts.
 ## Credits
 
 The sync generator is adapted from the NERP demo `vga640x480.v`.
+
+## License
+
+This project, both the Verilog design and the adaptor PCB with their
+scripts, is licensed under the
+[CERN Open Hardware Licence Version 2 – Permissive](https://ohwr.org/cern_ohl_p_v2.txt)
+(SPDX: `CERN-OHL-P-2.0`). You may use, modify, share and make hardware from
+it, including commercially. The full text is in [LICENSE](LICENSE).
