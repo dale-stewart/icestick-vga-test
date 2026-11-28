@@ -3,23 +3,41 @@
 
 Usage (from pcb/, with KiCad's own Python, which has the pcbnew module):
 
-    flatpak run --command=python3 org.kicad.KiCad tools/gen_board.py
+    flatpak run --command=python3 org.kicad.KiCad tools/gen_board.py [--router builtin]
 
 Reads the netlist from the schematic, places the five connectors at the
 positions measured from the iCEstick and PmodVGA (the constants below),
-routes the signals and 3.3 V with a small two-layer maze router, fills both
-sides with GND and saves the board. Run DRC afterwards:
+routes the board, fills both sides with GND, adds GND stitching vias and
+saves the board. Run DRC afterwards:
 
     kicad-cli pcb drc --schematic-parity --refill-zones icestick-pmodvga.kicad_pcb
+
+Two routers:
+  freerouting  (default) Freerouting's command-line build
+               (https://freerouting.app), downloaded into build/ on first
+               use and checked against its published SHA-256. The board goes
+               out as a Specctra DSN file and the routes come back as a
+               session (SES) file.
+  builtin      a small two-layer maze router, below; needs nothing outside
+               this repository
+
+It also writes the routing rules into the project file as net classes, so
+KiCad and Freerouting use the same widths as the built-in router.
 
 Coordinates are in mm, KiCad style (y increases downwards), seen from the top
 of the adaptor, with the iCEstick's USB end to the left.
 """
+import argparse
+import hashlib
 import heapq
+import json
 import math
+import os
 import random
 import re
 import subprocess
+import tarfile
+import urllib.request
 
 import pcbnew
 
@@ -80,6 +98,14 @@ VIA_SIZE, VIA_DRILL = 0.6, 0.3
 EDGE_CLEARANCE = 0.5
 VIA_COST = 60               # in grid steps (about 7.6 mm of track)
 TURN_COST = 8
+
+# Freerouting's native command-line build: needs no Java, so it runs inside
+# KiCad's Flatpak too
+FREEROUTING_VERSION = "2.6.0"
+FREEROUTING_URL = ("https://github.com/freerouting/freerouting/releases/download/"
+                   f"v{FREEROUTING_VERSION}/freerouting-cli-{FREEROUTING_VERSION}-linux-x64.tar.gz")
+FREEROUTING_SHA256 = "dafccebde17577c6752e755eaba40504a6b37df03842b57be8b1bc9d17132445"
+FREEROUTING_DIR = f"build/freerouting-cli-{FREEROUTING_VERSION}"
 
 mm = pcbnew.FromMM
 keep = []                   # stop Python freeing items KiCad now owns
@@ -150,6 +176,30 @@ def place(fp, want, back):
                for p in fp.Pads()):
             return rot
     raise SystemExit(f"{fp.GetReference()}: no orientation puts the pads where they belong")
+
+
+def write_net_classes():
+    """Put the routing rules in the project file as net classes.
+
+    Default (signals) and Power (+3V3, GND), from the constants above, so
+    KiCad's DRC and interactive router, and Freerouting, use the same widths
+    as this script.
+    """
+    path = f"{PROJECT}.kicad_pro"
+    with open(path) as f:
+        pro = json.load(f)
+    ns = pro.setdefault("net_settings", {})
+    classes = ns.get("classes") or [{"name": "Default"}]
+    default = next(c for c in classes if c["name"] == "Default")
+    default.update(track_width=SIGNAL_WIDTH, clearance=CLEARANCE,
+                   via_diameter=VIA_SIZE, via_drill=VIA_DRILL)
+    power = dict(default, name="Power", track_width=POWER_WIDTH, priority=0)
+    ns["classes"] = [default, power]
+    ns["netclass_patterns"] = [{"netclass": "Power", "pattern": n} for n in ("+3V3", "GND")]
+    ns["netclass_assignments"] = {}
+    with open(path, "w") as f:
+        json.dump(pro, f, indent=2)
+        f.write("\n")
 
 
 def outline(board):
@@ -395,12 +445,8 @@ def anchor(end, layer, done, tracks, vias, net):
     return best
 
 
-def route_all(code, pads, order):
-    """Route nets in order on a fresh grid; GND last, best effort.
-
-    Returns (grid, tracks, vias, GND pads not reached), or None if a net in
-    order can't be routed.
-    """
+def pad_grid(code, pads):
+    """A fresh grid with every pad marked, and vias kept off them."""
     grid = Grid()
     for _, _, net, (x, y), r, square in pads:
         # keep vias off pads: pad, via and a hole-to-hole gap
@@ -415,6 +461,70 @@ def route_all(code, pads, order):
             grid.mark_rect((0, 1), x, y, r, r, code[net])
         else:
             grid.mark_circle((0, 1), x, y, r, code[net])
+    return grid
+
+
+def freerouting_cli():
+    """Path to Freerouting's command-line program, downloading it if needed."""
+    exe = os.path.join(FREEROUTING_DIR, "freerouting-cli")
+    if os.path.exists(exe):
+        return exe
+    os.makedirs(FREEROUTING_DIR, exist_ok=True)
+    archive = os.path.join(FREEROUTING_DIR, os.path.basename(FREEROUTING_URL))
+    print(f"downloading {FREEROUTING_URL}")
+    urllib.request.urlretrieve(FREEROUTING_URL, archive)
+    with open(archive, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    if digest != FREEROUTING_SHA256:
+        os.remove(archive)
+        raise SystemExit(f"{archive}: SHA-256 {digest}, expected {FREEROUTING_SHA256}")
+    with tarfile.open(archive) as t:
+        t.extract("freerouting-cli", FREEROUTING_DIR, filter="data")
+    os.chmod(exe, 0o755)
+    os.remove(archive)
+    return exe
+
+
+def freeroute(board):
+    """Route board with Freerouting. Returns (tracks, vias) as route_all does.
+
+    The board goes out before the GND fills are added, so Freerouting routes
+    GND with tracks like any other net. (Given a plane it leaves the GND pins
+    to the fill, and here the signals wall J2's GND pins off from it.)
+    """
+    exe = freerouting_cli()
+    dsn, ses = f"build/{PROJECT}.dsn", f"build/{PROJECT}.ses"
+    if os.path.exists(ses):
+        os.remove(ses)
+    if not pcbnew.ExportSpecctraDSN(board, dsn):
+        raise SystemExit(f"could not write {dsn}")
+    subprocess.run([exe, "--gui.enabled=false",
+                    "--usage_and_diagnostic_data.disable_analytics=true",
+                    "--user_data_path=" + os.path.abspath("build/freerouting-data"),
+                    "--logging.console.level=WARN",
+                    "-de", dsn, "-do", ses], check=True)
+    if not os.path.exists(ses) or not pcbnew.ImportSpecctraSES(board, ses):
+        raise SystemExit(f"Freerouting gave no usable {ses}")
+    tracks, vias = [], []
+    for t in board.GetTracks():
+        if t.GetClass() == "PCB_VIA":
+            p = t.GetPosition()
+            vias.append((pcbnew.ToMM(p.x), pcbnew.ToMM(p.y), t.GetNetname()))
+        else:
+            a, b = t.GetStart(), t.GetEnd()
+            tracks.append((0 if t.GetLayer() == pcbnew.F_Cu else 1,
+                           (pcbnew.ToMM(a.x), pcbnew.ToMM(a.y)), (pcbnew.ToMM(b.x), pcbnew.ToMM(b.y)),
+                           pcbnew.ToMM(t.GetWidth()), t.GetNetname()))
+    return tracks, vias
+
+
+def route_all(code, pads, order):
+    """Route nets in order on a fresh grid; GND last, best effort.
+
+    Returns (grid, tracks, vias, GND pads not reached), or None if a net in
+    order can't be routed.
+    """
+    grid = pad_grid(code, pads)
     tracks, vias, failed_gnd = [], [], []
 
     # Each 2x6 connector has GND on pins 5 and 11 and 3.3 V on 6 and 12, side
@@ -477,7 +587,13 @@ def route_all(code, pads, order):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Lay out and route the adaptor board.")
+    ap.add_argument("--router", choices=("freerouting", "builtin"), default="freerouting",
+                    help="which router to use (default: freerouting)")
+    args = ap.parse_args()
+
     comps, nets = parse_netlist()
+    write_net_classes()             # before NewBoard, which reads the project file
     board = pcbnew.NewBoard(PCB)
     ds = board.GetDesignSettings()
 
@@ -513,6 +629,7 @@ def main():
     outline(board)
 
     # ---- routing ----
+    board.SynchronizeNetsAndNetClasses(True)    # apply the net classes' patterns
     code = {name: i + 1 for i, name in enumerate(nets)}
     pads = []
     for fp in board.GetFootprints():
@@ -522,21 +639,31 @@ def main():
                          pcbnew.ToMM(p.GetSize(pcbnew.F_Cu).x) / 2,
                          p.GetShape(pcbnew.F_Cu) == pcbnew.PAD_SHAPE_RECT))
 
-    signal_nets = sorted((n for n in nets if n.startswith("/")),
-                         key=lambda n: -math.dist(*[pp[3] for pp in pads if pp[2] == n]))
-    rng = random.Random(1)
-    for attempt in range(200):
-        order = ["+3V3"] + signal_nets
-        result = route_all(code, pads, order)
-        if result:
-            break
-        rng.shuffle(signal_nets)
+    if args.router == "freerouting":
+        tracks, vias = freeroute(board)
+        print(f"Freerouting routed the board: {len(tracks)} track segments, {len(vias)} vias")
+        # the stitching vias below need a grid of what's on the board
+        grid = pad_grid(code, pads)
+        for layer, a, b, width, net in tracks:
+            grid.mark_segment(layer, a, b, width, code[net])
+        for x, y, net in vias:
+            grid.mark_circle((0, 1), x, y, VIA_SIZE / 2, code[net], routed=True)
     else:
-        raise SystemExit("could not route the board")
-    grid, tracks, vias, failed_gnd = result
-    print(f"routed every net (attempt {attempt + 1})")
-    if failed_gnd:
-        print("GND pads left to the fill:", ", ".join(failed_gnd))
+        signal_nets = sorted((n for n in nets if n.startswith("/")),
+                             key=lambda n: -math.dist(*[pp[3] for pp in pads if pp[2] == n]))
+        rng = random.Random(1)
+        for attempt in range(200):
+            order = ["+3V3"] + signal_nets
+            result = route_all(code, pads, order)
+            if result:
+                break
+            rng.shuffle(signal_nets)
+        else:
+            raise SystemExit("could not route the board")
+        grid, tracks, vias, failed_gnd = result
+        print(f"routed every net (attempt {attempt + 1})")
+        if failed_gnd:
+            print("GND pads left to the fill:", ", ".join(failed_gnd))
 
     def add_track(layer, a, b, width, net):
         t = pcbnew.PCB_TRACK(board)
@@ -558,10 +685,11 @@ def main():
         board.Add(v)
         keep.append(v)
 
-    for t in tracks:
-        add_track(*t)
-    for v in vias:
-        add_via(*v)
+    if args.router == "builtin":    # Freerouting's routes are on the board already
+        for t in tracks:
+            add_track(*t)
+        for v in vias:
+            add_via(*v)
     signal_vias = len(vias)
 
     # ---- silkscreen ----

@@ -390,7 +390,28 @@ files, including any edits made in KiCad.
 
 `gen_board.py` needs KiCad's own Python (here the Flatpak's), which has the
 `pcbnew` module. It places each connector so every pad lands on its measured
-position, then routes the board with a small built-in two-layer router.
+position, then routes the board with
+[Freerouting](https://freerouting.app/). It also writes the routing rules into the project file as two net classes:
+Default for the signals (0.25 mm tracks) and Power for +3V3 and GND
+(0.4 mm), both with 0.2 mm clearance and 0.6/0.3 mm vias.
+
+The first run downloads Freerouting's command-line build, which needs no
+Java, into `pcb/build/` and checks it against its published SHA-256. The
+script sends the board to Freerouting as a Specctra DSN file, with analytics
+turned off, and reads the routes back from the session (SES) file. GND goes
+out as an ordinary net rather than a plane, so Freerouting routes it with
+tracks. Given a plane, it leaves the GND pins to the copper fill, and the
+signals wall J2's GND pins off from it. Freerouting can't add stitching
+vias, so `gen_board.py` adds them after routing.
+
+`gen_board.py` also has a small built-in two-layer maze router, which needs
+nothing outside this repository:
+
+    flatpak run --command=python3 org.kicad.KiCad tools/gen_board.py --router builtin
+
+Both routers pass DRC. Freerouting's board was the better of the two, with
+2 vias on its tracks against 9, 471 mm of track against 570, and the
+bottom GND fill in 2 pieces against 5.
 
 | File | Contents |
 |---|---|
