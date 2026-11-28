@@ -85,18 +85,17 @@ assign D2 = 0;
 assign D3 = 0;
 assign D4 = 0;
 
-// Test pattern: 0 = colors (8x8 grid), 1 = colorbars, 2 = gradients.
-// colors and colorbars produce 2 bits per channel; they drive the upper two
-// bits of each channel and leave the lower two bits at 0.
-parameter PATTERN = 2;
+// Test pattern: 0 = colors (all 4096 colours), 1 = colorbars, 2 = gradients.
+// colorbars produces 2 bits per channel; it drives the upper two bits of
+// each channel and leaves the lower two bits at 0.
+parameter PATTERN = 0;
 
 wire [5:0] rgb6;
 
 generate
 	if (PATTERN == 0)
 	begin
-		colors #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb6);
-		assign rgb = {rgb6[5:4], 2'b00, rgb6[3:2], 2'b00, rgb6[1:0], 2'b00};
+		colors #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb);
 	end
 	else if (PATTERN == 1)
 	begin

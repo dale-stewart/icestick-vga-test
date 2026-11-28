@@ -11,8 +11,8 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 | File          | Purpose |
 |---------------|---------|
 | `vga.v`       | Top level (`vga`): PLL, sync counters, sync outputs, LEDs, pattern select |
-| `gradients.v` | `gradients` pattern: 16-step red, green, blue and grey ramps (default) |
-| `colors.v`    | `colors` pattern: 8×8 grid of the 64 two-bit-per-channel colours |
+| `gradients.v` | `gradients` pattern: 16-step red, green, blue and grey ramps |
+| `colors.v`    | `colors` pattern: all 4,096 colours on one screen (default) |
 | `colorbars.v` | `colorbars` pattern: vertical colour bars |
 | `vga.pcf`     | Pin constraints |
 | `Makefile`    | Build and program |
@@ -53,24 +53,28 @@ The `PATTERN` parameter in `vga.v` selects the pattern:
 
 | `PATTERN` | Module      | Colour depth |
 |-----------|-------------|--------------|
-| 0         | `colors`    | 2 bits per channel |
+| 0         | `colors`    | 4 bits per channel (default) |
 | 1         | `colorbars` | 2 bits per channel |
-| 2         | `gradients` | 4 bits per channel (default) |
+| 2         | `gradients` | 4 bits per channel |
 
 - **`gradients`** splits the screen into four 120-line bands: red, green, blue
   and grey. Each band is a 16-step ramp from off to full brightness, 32 pixels
   per step, with a 64-pixel black margin on each side. Every step should look
   different. Uneven or repeated steps mean a colour bit is missing or two bits
   are swapped.
-- **`colors`** shows an 8×8 grid of 80×60-pixel cells. The cell at
-  `(row, col)` gets 6-bit colour `(row << 3) | col`, so the 64 cells cover
-  every 2-bit-per-channel combination.
+- **`colors`** shows every one of the 4,096 colours. The screen is a grid of
+  128 × 32 cells, each 5 pixels wide and 15 lines tall, grouped into 16 tiles
+  of 16 × 16 cells (80 × 240 pixels), 8 across and 2 down. Each tile has one
+  red level: 0–7 left to right along the top, 8–15 along the bottom. Within a
+  tile, blue increases left to right and green increases top to bottom. The
+  divisions by 5 and 15 use exact multiply-and-shift (`x * 205 >> 10`,
+  `y * 547 >> 13`), which costs only adders.
 - **`colorbars`** shows eight 80-pixel bars: white, yellow, cyan, green,
   magenta, red, blue, black.
 
-`colors` and `colorbars` produce 6-bit colour (`[5:4]` red, `[3:2]` green,
-`[1:0]` blue). `vga.v` puts those on the upper two bits of each channel and
-holds the lower two bits at 0.
+`colorbars` produces 6-bit colour (`[5:4]` red, `[3:2]` green, `[1:0]`
+blue). `vga.v` puts that on the upper two bits of each channel and holds the
+lower two bits at 0.
 
 ### Reset and LEDs
 
