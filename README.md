@@ -1,8 +1,8 @@
 # iCEstick VGA Test
 
 A Verilog VGA test-pattern demo for the Lattice iCEstick (iCE40-HX1K), driving
-a Digilent PmodVGA board. It outputs 640×480 @ 60 Hz video showing an 8×8 grid
-of all 64 colours available with 2 bits per channel.
+a Digilent PmodVGA board. It outputs 640×480 @ 60 Hz video with 4 bits per
+colour channel (4,096 colours) and a choice of three test patterns.
 
 Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
@@ -10,9 +10,10 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 
 | File          | Purpose |
 |---------------|---------|
-| `vga.v`       | Top level (`vga`): PLL, sync counters, sync outputs, LEDs |
-| `colors.v`    | `colors` pattern: 8×8 grid of all 64 colours (the one in use) |
-| `colorbars.v` | `colorbars` pattern: vertical colour bars (alternative, not instantiated) |
+| `vga.v`       | Top level (`vga`): PLL, sync counters, sync outputs, LEDs, pattern select |
+| `gradients.v` | `gradients` pattern: 16-step red, green, blue and grey ramps (default) |
+| `colors.v`    | `colors` pattern: 8×8 grid of the 64 two-bit-per-channel colours |
+| `colorbars.v` | `colorbars` pattern: vertical colour bars |
 | `vga.pcf`     | Pin constraints |
 | `Makefile`    | Build and program |
 
@@ -38,22 +39,38 @@ Both syncs are active low. Outside the active area the pattern outputs black.
 
 ### Colour encoding
 
-`rgb` is 6 bits, 2 per channel:
+`rgb` is 12 bits, 4 per channel:
 
-| Bits       | Channel |
-|------------|---------|
-| `rgb[5:4]` | Red     |
-| `rgb[3:2]` | Green   |
-| `rgb[1:0]` | Blue    |
+| Bits        | Channel |
+|-------------|---------|
+| `rgb[11:8]` | Red     |
+| `rgb[7:4]`  | Green   |
+| `rgb[3:0]`  | Blue    |
 
-In `colors.v` each grid cell is 80×60 pixels, and the cell at `(row, col)` gets
-colour `(row << 3) | col`. So row selects red and the green MSB, column selects
-the green LSB and blue, and the 64 cells cover every combination.
+### Test patterns
 
-To show the colour bars instead, instantiate `colorbars` in place of `colors`
-at the bottom of `vga.v`. (`colorbars.v` still declares `rgb` as a plain
-`output`; change it to `output reg` as was done in `colors.v` to avoid a yosys
-warning.)
+The `PATTERN` parameter in `vga.v` selects the pattern:
+
+| `PATTERN` | Module      | Colour depth |
+|-----------|-------------|--------------|
+| 0         | `colors`    | 2 bits per channel |
+| 1         | `colorbars` | 2 bits per channel |
+| 2         | `gradients` | 4 bits per channel (default) |
+
+- **`gradients`** splits the screen into four 120-line bands: red, green, blue
+  and grey. Each band is a 16-step ramp from off to full brightness, 32 pixels
+  per step, with a 64-pixel black margin on each side. Every step should look
+  different. Uneven or repeated steps mean a colour bit is missing or two bits
+  are swapped.
+- **`colors`** shows an 8×8 grid of 80×60-pixel cells. The cell at
+  `(row, col)` gets 6-bit colour `(row << 3) | col`, so the 64 cells cover
+  every 2-bit-per-channel combination.
+- **`colorbars`** shows eight 80-pixel bars: white, yellow, cyan, green,
+  magenta, red, blue, black.
+
+`colors` and `colorbars` produce 6-bit colour (`[5:4]` red, `[3:2]` green,
+`[1:0]` blue). `vga.v` puts those on the upper two bits of each channel and
+holds the lower two bits at 0.
 
 ### Reset and LEDs
 
@@ -64,32 +81,54 @@ warning.)
 
 ## Connections: iCEstick → PmodVGA
 
-The iCEstick has one 12-pin Pmod header (J2) and the PmodVGA has two (J1 and
-J2), so a custom cable splits the eight signals across both PmodVGA
-connectors.
+The PmodVGA has two 12-pin connectors (J1 and J2) and 4 bits per channel. The
+iCEstick's single Pmod header (J2) carries the upper two bits of each channel
+and the syncs. Its 10-pin side header J3 carries the lower two bits.
 
-The PmodVGA has 4 bits per channel. Only the **upper two bits** of each
-channel (R3/R2, G3/G2, B3/B2) are connected. The lower two bits (R1/R0, G1/G0,
-B1/B0) are left unconnected.
+### Upper bits and syncs: iCEstick Pmod header J2
 
-| iCEstick J2 pin | FPGA pin | Signal  | PmodVGA connector | PmodVGA pin | PmodVGA signal |
-|-----------------|----------|---------|-------------------|-------------|----------------|
-| 1               | 78       | rgb[0]  | J1                | 9           | B2             |
-| 2               | 79       | rgb[1]  | J1                | 10          | B3             |
-| 3               | 80       | rgb[2]  | J2                | 3           | G2             |
-| 4               | 81       | rgb[3]  | J2                | 4           | G3             |
-| 7               | 87       | rgb[4]  | J1                | 3           | R2             |
-| 8               | 88       | rgb[5]  | J1                | 4           | R3             |
-| 9               | 90       | hsync   | J2                | 7           | HS             |
-| 10              | 91       | vsync   | J2                | 8           | VS             |
-| 5, 11           | —        | GND     | J1 and J2         | 5, 11       | GND            |
-| 6, 12           | —        | 3.3 V   | J1 and J2         | 6, 12       | VCC            |
-
-PmodVGA pins not listed (J1 1, 2, 7, 8 = R0, R1, B0, B1; J2 1, 2 = G0, G1;
-J2 9, 10 = not connected) are left unconnected.
+| iCEstick J2 pin | FPGA pin | Signal   | PmodVGA connector | PmodVGA pin | PmodVGA signal |
+|-----------------|----------|----------|-------------------|-------------|----------------|
+| 1               | 78       | rgb[2]   | J1                | 9           | B2             |
+| 2               | 79       | rgb[3]   | J1                | 10          | B3             |
+| 3               | 80       | rgb[6]   | J2                | 3           | G2             |
+| 4               | 81       | rgb[7]   | J2                | 4           | G3             |
+| 7               | 87       | rgb[10]  | J1                | 3           | R2             |
+| 8               | 88       | rgb[11]  | J1                | 4           | R3             |
+| 9               | 90       | hsync    | J2                | 7           | HS             |
+| 10              | 91       | vsync    | J2                | 8           | VS             |
+| 5, 11           | —        | GND      | J1 and J2         | 5, 11       | GND            |
+| 6, 12           | —        | 3.3 V    | J1 and J2         | 6, 12       | VCC            |
 
 Pmod pin 1 is the square pad. Pins 1–6 form one row and pins 7–12 the other.
 Ground must reach both PmodVGA connectors.
+
+### Lower bits: iCEstick side header J3
+
+J3 is a single row of 10 pins. Pins 1 and 2 are power and ground, and pins
+3–10 are FPGA I/O bank 2.
+
+| iCEstick J3 pin | FPGA pin (I/O name) | Signal  | PmodVGA connector | PmodVGA pin | PmodVGA signal |
+|-----------------|---------------------|---------|-------------------|-------------|----------------|
+| 1               | —                   | 3.3 V   | —                 | —           | not connected  |
+| 2               | —                   | GND     | —                 | —           | not connected  |
+| 3               | 62 (PIO2_17)        | rgb[9]  | J1                | 2           | R1             |
+| 4               | 61 (PIO2_16)        | rgb[8]  | J1                | 1           | R0             |
+| 5               | 60 (PIO2_15)        | rgb[5]  | J2                | 2           | G1             |
+| 6               | 56 (PIO2_14)        | rgb[4]  | J2                | 1           | G0             |
+| 7               | 48 (PIO2_13)        | rgb[1]  | J1                | 8           | B1             |
+| 8               | 47 (PIO2_12)        | rgb[0]  | J1                | 7           | B0             |
+| 9               | 45 (PIO2_11)        | unused  | —                 | —           | —              |
+| 10              | 44 (PIO2_10)        | unused  | —                 | —           | —              |
+
+The six lower-bit wires all come from J3 pins 3–8, which are next to each
+other. J3's 3.3 V and GND pins don't need to be connected: the PmodVGA
+already gets power and ground through the Pmod cable.
+
+The J3 pin numbers follow the iCEstick user manual. Check which end is pin 1
+against the board's silkscreen before wiring.
+
+PmodVGA J2 pins 9 and 10 are not connected.
 
 ## Building and programming
 
@@ -98,6 +137,8 @@ Requires `yosys`, `nextpnr-ice40` and the IceStorm tools (`icepack`,
 
     make          # synthesise, place and route, pack, and program the flash
     make clean    # remove vga.json, vga.txt and vga.bin
+
+To change pattern, edit `parameter PATTERN` in `vga.v` and run `make` again.
 
 ### USB permissions (Linux)
 

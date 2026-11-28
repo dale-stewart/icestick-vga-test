@@ -1,9 +1,20 @@
-set_io rgb[0]  78
-set_io rgb[1]  79
-set_io rgb[2]  80
-set_io rgb[3]  81
-set_io rgb[4]  87
-set_io rgb[5]  88
+# Colour: rgb[11:8] red, [7:4] green, [3:0] blue.
+# Upper two bits of each channel: iCEstick Pmod header J2.
+set_io rgb[11] 88
+set_io rgb[10] 87
+set_io rgb[7]  81
+set_io rgb[6]  80
+set_io rgb[3]  79
+set_io rgb[2]  78
+
+# Lower two bits of each channel: iCEstick side header J3.
+set_io rgb[9]  62
+set_io rgb[8]  61
+set_io rgb[5]  60
+set_io rgb[4]  56
+set_io rgb[1]  48
+set_io rgb[0]  47
+
 set_io hsync 90
 set_io vsync 91
 

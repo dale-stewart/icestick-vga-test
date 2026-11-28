@@ -5,7 +5,7 @@ module vga(
 	input wire clr,			//asynchronous reset
 	output wire hsync,		//horizontal sync out
 	output wire vsync,		//vertical sync out
-    output wire [5:0] rgb,
+    output wire [11:0] rgb,	// [11:8] red, [7:4] green, [3:0] blue
 	output wire D1,
 	output wire D2,
 	output wire D3,
@@ -82,7 +82,29 @@ assign D2 = 0;
 assign D3 = 0;
 assign D4 = 0;
 
-colors #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb);
+// Test pattern: 0 = colors (8x8 grid), 1 = colorbars, 2 = gradients.
+// colors and colorbars produce 2 bits per channel; they drive the upper two
+// bits of each channel and leave the lower two bits at 0.
+parameter PATTERN = 2;
+
+wire [5:0] rgb6;
+
+generate
+	if (PATTERN == 0)
+	begin
+		colors #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb6);
+		assign rgb = {rgb6[5:4], 2'b00, rgb6[3:2], 2'b00, rgb6[1:0], 2'b00};
+	end
+	else if (PATTERN == 1)
+	begin
+		colorbars #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb6);
+		assign rgb = {rgb6[5:4], 2'b00, rgb6[3:2], 2'b00, rgb6[1:0], 2'b00};
+	end
+	else
+	begin
+		gradients #(.hbp(144), .hfp(784), .vbp(31), .vfp(511)) cb(vc, hc, rgb);
+	end
+endgenerate
 
 endmodule
 
