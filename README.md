@@ -74,9 +74,9 @@ holds the lower two bits at 0.
 
 ### Reset and LEDs
 
-- `clr` (pin 119, on the iCEstick's J1 side header) is an active-high
-  asynchronous reset for the counters. Keep it low, or tied to ground, for
-  normal operation.
+- The counters' reset, `clr`, is tied low inside the design rather than
+  connected to a pin, so it can't float. The iCE40's registers start at 0
+  after configuration, so the counters need no external reset.
 - LEDs D1–D4 are held off. D5 lights when the PLL has locked.
 
 ## Connections: iCEstick → PmodVGA

@@ -25,4 +25,3 @@ set_io D4 96
 set_io D5 95
 
 set_io pclk 21
-set_io clr 119

@@ -2,7 +2,6 @@
 
 module vga(
 	input wire pclk,		//pll clock: 25.13MHz
-	input wire clr,			//asynchronous reset
 	output wire hsync,		//horizontal sync out
 	output wire vsync,		//vertical sync out
     output wire [11:0] rgb,	// [11:8] red, [7:4] green, [3:0] blue
@@ -14,6 +13,10 @@ module vga(
 	);
 
 wire clk;
+
+// Counter reset, tied low internally so it can't float. The iCE40's
+// registers start at 0 after configuration, so no external reset is needed.
+wire clr = 1'b0;
 
   SB_PLL40_CORE #(.FEEDBACK_PATH("SIMPLE"),
                   .PLLOUT_SELECT("GENCLK"),
