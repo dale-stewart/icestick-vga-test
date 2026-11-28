@@ -111,32 +111,34 @@ end
 localparam WIDTH  = HFP - HBP;     // active pixels per line
 localparam HEIGHT = VFP - VBP;     // active lines per frame
 
-// Test patterns: 0 = colors (all 4096 colours), 1 = colorbars, 2 = gradients.
-// PATTERN 0-2 shows that pattern only. PATTERN 3 cycles through all three,
+// Test patterns: 0 = colors (all 4096 colours), 1 = colorbars, 2 = gradients,
+// 3 = image (80 x 64 picture from block RAM).
+// PATTERN 0-3 shows that pattern only. PATTERN 4 cycles through all four,
 // changing every SECONDS_PER_PATTERN seconds at the end of a frame so the
-// picture never tears mid-screen. LEDs D1-D3 show which pattern is on.
-parameter PATTERN = 3;
+// picture never tears mid-screen. LEDs D1-D4 show which pattern is on.
+parameter PATTERN = 4;
 parameter SECONDS_PER_PATTERN = 5;
 parameter FRAMES_PER_PATTERN = SECONDS_PER_PATTERN * 60;   // every resolution runs at ~60 Hz
 
-wire [11:0] rgb_colors, rgb_bars, rgb_gradients;
+wire [11:0] rgb_colors, rgb_bars, rgb_gradients, rgb_image;
 
 colors    #(.width(WIDTH), .height(HEIGHT)) pat0(clk, x, y, rgb_colors);
 colorbars #(.width(WIDTH), .height(HEIGHT)) pat1(x, y, rgb_bars);
 gradients #(.width(WIDTH), .height(HEIGHT)) pat2(x, y, rgb_gradients);
+image     #(.width(WIDTH), .height(HEIGHT)) pat3(clk, x, y, rgb_image);
 
-reg [1:0] sel = (PATTERN < 3) ? PATTERN : 0;
+reg [1:0] sel = (PATTERN < 4) ? PATTERN : 0;
 reg [15:0] frames = 0;
 wire end_of_frame = (hc == HPIXELS - 1) && (vc == VLINES - 1);
 
 always @(posedge clk)
 begin
-	if (PATTERN == 3 && end_of_frame)
+	if (PATTERN == 4 && end_of_frame)
 	begin
 		if (frames == FRAMES_PER_PATTERN - 1)
 		begin
 			frames <= 0;
-			sel <= (sel == 2) ? 2'd0 : sel + 2'd1;
+			sel <= sel + 2'd1;      // 3 wraps to 0
 		end
 		else
 			frames <= frames + 1;
@@ -145,7 +147,8 @@ end
 
 // Two register stages between the counters and the pins, so each stage's
 // logic fits in one 9.26 ns pixel at 108 MHz:
-//   stage 1: register each pattern's colour and the sync pulse flags
+//   stage 1: register each pattern's colour and the sync pulse flags (the
+//            image pattern's block RAM read is its stage 1 register)
 //   stage 2: select the pattern and register the video outputs
 // Registering the outputs also makes every colour and sync bit change on the
 // same clock edge, so differing logic delays can't put glitches at colour
@@ -168,7 +171,8 @@ always @(posedge clk)
 begin
 	rgb   <= (sel == 0) ? colors_q :
 	         (sel == 1) ? bars_q :
-	                      gradients_q;
+	         (sel == 2) ? gradients_q :
+	                      rgb_image;
 	hsync <= SYNC_ACTIVE_HIGH ? hpulse_q : !hpulse_q;
 	vsync <= SYNC_ACTIVE_HIGH ? vpulse_q : !vpulse_q;
 end
@@ -176,6 +180,6 @@ end
 assign D1 = (sel == 0);
 assign D2 = (sel == 1);
 assign D3 = (sel == 2);
-assign D4 = 0;
+assign D4 = (sel == 3);
 
 endmodule

@@ -1,5 +1,11 @@
-SOURCES = vga.v colorbars.v colors.v gradients.v
+SOURCES = vga.v colorbars.v colors.v gradients.v image.v
 HEADERS = vga_timing.vh
+
+# Picture for the image pattern. Any image Pillow can read works; it is
+# scaled and cropped to 80 x 64. image.hex is committed too, so building
+# needs Python and Pillow only when the image changes.
+IMAGE = image.png
+IMAGE_HEX = image.hex
 
 # Timing target for place and route. 108 MHz is the 1280x1024 pixel clock,
 # the fastest of the resolutions; nextpnr stops with an error if the design
@@ -11,7 +17,7 @@ FREQ_MHZ = 108
 # resolution: 640x480 (vga), 800x600 (svga), 1024x768 (xga) and
 # 1280x1024 (sxga). Every test/resolution pair is its own target, so
 # "make -j test" runs them in parallel.
-TESTS = colors colorbars gradients vga
+TESTS = colors colorbars gradients image vga
 RESOLUTIONS = vga svga xga sxga
 SIM_BUILD = sim/build
 SIM_LIBS = sim/sb_pll40_core_stub.v
@@ -21,11 +27,14 @@ MAKEFLAGS += --output-sync=target
 
 all: prog
 
-vga.json: $(SOURCES) $(HEADERS)
+vga.json: $(SOURCES) $(HEADERS) $(IMAGE_HEX)
 	yosys -q -p 'synth_ice40 -top vga -json vga.json' $(SOURCES)
 
 vga.txt: vga.json vga.pcf
 	nextpnr-ice40 -q --hx1k --package tq144 --freq $(FREQ_MHZ) --json vga.json --pcf vga.pcf --asc vga.txt
+
+$(IMAGE_HEX): $(IMAGE) tools/img2hex.py
+	python3 tools/img2hex.py $(IMAGE) $@
 
 vga.bin: vga.txt
 	icepack vga.txt vga.bin
@@ -47,7 +56,7 @@ define SIM_RULES
 $(SIM_BUILD)/tb_%-$(1).vvp: sim/tb_%.v $(SOURCES) $(HEADERS) $(SIM_LIBS) | $(SIM_BUILD)
 	iverilog -Wall -Wno-timescale -I . -Ptb_$$*.RESOLUTION=$(2) -o $$@ $$< $(SOURCES) $(SIM_LIBS)
 
-run-%-$(1): $(SIM_BUILD)/tb_%-$(1).vvp
+run-%-$(1): $(SIM_BUILD)/tb_%-$(1).vvp $(IMAGE_HEX)
 	vvp -n $$<
 endef
 

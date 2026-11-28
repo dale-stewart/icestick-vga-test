@@ -6,14 +6,15 @@
 //   - hsync and vsync pulse for the right number of pixels and lines, with
 //     the right polarity (high at 800x600 and 1280x1024, low otherwise)
 //   - the picture sits exactly in the active area: everything outside it is
-//     black, and colour-bar frames match the testbench's own model pixel
-//     for pixel (so a wrong porch or a shifted picture is caught)
+//     black, and colour-bar and image frames match the testbench's own
+//     models pixel for pixel (so a wrong porch or a shifted picture is
+//     caught)
 //   - the output shows the pattern expected for the current frame
-//     (colors, colorbars, gradients, colors, ...), switching only at frame
-//     boundaries
+//     (colors, colorbars, gradients, image, colors, ...), switching only at
+//     frame boundaries
 //   - colour and syncs arrive together, 2 clocks after the counters (the
 //     output pipeline)
-//   - LEDs D1-D3 show the current pattern, D4 is off and D5 (PLL lock) is on
+//   - LEDs D1-D4 show the current pattern and D5 (PLL lock) is on
 // It also checks that the PLL settings give the right pixel clock.
 //
 // The expected timing is written out here from the VESA modes, independently
@@ -44,8 +45,15 @@ module tb_vga;
     localparam V_TOTAL  = V_SYNC + V_BACK + V_ACTIVE + V_FRONT;
 
     localparam FRAMES_PER_PATTERN = 2;
-    localparam FRAMES = 7;      // patterns 0,0,1,1,2,2,0: one full cycle plus wrap
+    localparam FRAMES = 9;      // patterns 0,0,1,1,2,2,3,3,0: one full cycle plus wrap
     localparam LATENCY = 2;     // clocks from counters to output pins
+
+    // image pattern: 80 x 64 square tiles, the largest that fit, centred
+    localparam IMG_COLS = 80, IMG_ROWS = 64;
+    localparam TILE = (H_ACTIVE / IMG_COLS < V_ACTIVE / IMG_ROWS) ?
+                      H_ACTIVE / IMG_COLS : V_ACTIVE / IMG_ROWS;
+    localparam IMG_LEFT = (H_ACTIVE - IMG_COLS * TILE) / 2;
+    localparam IMG_TOP  = (V_ACTIVE - IMG_ROWS * TILE) / 2;
 
     reg clk = 0;
     always #4 clk = ~clk;
@@ -60,6 +68,8 @@ module tb_vga;
     integer h = 0, v = 0, frame = 0, pattern, samples = 0, i;
     integer errors = 0;
     reg [11:0] bar_colour [0:7];
+    reg [11:0] picture [0:IMG_COLS * IMG_ROWS - 1];
+    integer    ix, iy;      // position in the image pattern's picture
     integer    ax, ay;      // position in the active area, per this testbench
     reg        in_active;
     real       pixel_mhz, expected_mhz;
@@ -91,6 +101,7 @@ module tb_vga;
         bar_colour[5] = 12'hf00;    // red
         bar_colour[6] = 12'h00f;    // blue
         bar_colour[7] = 12'h000;    // black
+        $readmemh("image.hex", picture);
 
         if (pixel_mhz != expected_mhz) begin
             $display("  PLL gives %f MHz, expected %f MHz", pixel_mhz, expected_mhz);
@@ -115,7 +126,7 @@ module tb_vga;
                 exp_hsync[i] = exp_hsync[i - 1];
                 exp_vsync[i] = exp_vsync[i - 1];
             end
-            pattern = (frame / FRAMES_PER_PATTERN) % 3;
+            pattern = (frame / FRAMES_PER_PATTERN) % 4;
             ax = h - (H_SYNC + H_BACK);
             ay = v - (V_SYNC + V_BACK);
             in_active = (ax >= 0 && ax < H_ACTIVE && ay >= 0 && ay < V_ACTIVE);
@@ -129,6 +140,15 @@ module tb_vga;
                 // design's x/y counters
                 1: exp_rgb[0] = bar_colour[ax / (H_ACTIVE / 8)];
                 2: exp_rgb[0] = dut.rgb_gradients;
+                // image: this testbench's own model, from image.hex
+                3: begin
+                    ix = ax - IMG_LEFT;
+                    iy = ay - IMG_TOP;
+                    if (ix >= 0 && ix < IMG_COLS * TILE && iy >= 0 && iy < IMG_ROWS * TILE)
+                        exp_rgb[0] = picture[(iy / TILE) * IMG_COLS + ix / TILE];
+                    else
+                        exp_rgb[0] = 12'h000;
+                end
             endcase
             exp_hsync[0] = (h < H_SYNC) ? SYNC_HIGH : !SYNC_HIGH;
             exp_vsync[0] = (v < V_SYNC) ? SYNC_HIGH : !SYNC_HIGH;
@@ -139,8 +159,7 @@ module tb_vga;
                 check(hsync === exp_hsync[LATENCY], "hsync");
                 check(vsync === exp_vsync[LATENCY], "vsync");
             end
-            check({d1, d2, d3} === (3'b100 >> pattern), "pattern LEDs D1-D3");
-            check(d4 === 1'b0, "LED D4");
+            check({d1, d2, d3, d4} === (4'b1000 >> pattern), "pattern LEDs D1-D4");
             check(d5 === 1'b1, "LED D5 (PLL lock)");
             samples = samples + 1;
 
