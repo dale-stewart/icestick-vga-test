@@ -15,7 +15,8 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 | `colors.v`    | `colors` pattern: all 4,096 colours on one screen |
 | `colorbars.v` | `colorbars` pattern: vertical colour bars |
 | `vga.pcf`     | Pin constraints |
-| `Makefile`    | Build and program |
+| `Makefile`    | Build, program and run the simulation tests |
+| `sim/`        | Self-checking simulation testbenches (see Simulation tests) |
 
 ### Pixel clock
 
@@ -148,11 +149,34 @@ Requires `yosys`, `nextpnr-ice40` and the IceStorm tools (`icepack`,
 `iceprog`).
 
     make          # synthesise, place and route, pack, and program the flash
-    make clean    # remove vga.json, vga.txt and vga.bin
+    make clean    # remove vga.json, vga.txt, vga.bin and the simulation build
 
 To show one pattern instead of cycling, or to change the cycle time, edit
 `parameter PATTERN` or `parameter SECONDS_PER_PATTERN` in `vga.v` and run
 `make` again.
+
+## Simulation tests
+
+Requires Icarus Verilog (`iverilog`, `vvp`).
+
+    make test           # run all tests (about 20 seconds)
+    make test-colors    # run one test: colors, colorbars, gradients or vga
+
+Each test is a self-checking testbench in `sim/`. It prints `PASS`, or
+shows the first few mismatches and stops `make` with an error.
+
+| Test             | Checks |
+|------------------|--------|
+| `tb_colors.v`    | Every pixel of a frame has the right colour, all 4,096 colours appear, and blanking is black |
+| `tb_colorbars.v` | Every pixel of a frame is the right bar colour, and blanking is black |
+| `tb_gradients.v` | Every pixel of a frame matches the ramps, each band reaches all 16 levels, and blanking is black |
+| `tb_vga.v`       | The whole design over 7 frames: hsync and vsync timing, the pattern cycle (shortened to 2 frames per pattern), switching only at frame boundaries, the 2-to-4-bit colour-bar scaling, and the LEDs |
+
+`tb_vga.v` replaces the iCE40 PLL with `sim/sb_pll40_core_stub.v`, which
+passes the clock straight through. The PLL's frequency isn't simulated; the
+testbench drives the clock at the pixel rate directly.
+
+Compiled tests go in `sim/build/`, which git ignores.
 
 ### USB permissions (Linux)
 
