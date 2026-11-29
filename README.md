@@ -336,12 +336,13 @@ tax and the PCB:
 
 OSH Park's 2-layer service charges $5 per square inch for a set of three
 boards, with free shipping (prices from docs.oshpark.com, 2026-11-28). The
-board is 40.5 × 41.6 mm, 2.61 sq in:
+board is 40.5 × 41.6 mm, 2.61 sq in. OSH Park's quote for the uploaded
+board, 1.59 × 1.64 in, was $13.05 for three:
 
 | Order | PCBs | Connectors (Mouser) | Total | Per board |
 |---|---|---|---|---|
-| 1 board (3 PCBs, one set) | $13.06 | $7.57 | $20.63 | $20.63 |
-| 10 boards (12 PCBs, four sets) | $52.24 | $75.70 | $127.94 | $12.79 |
+| 1 board (3 PCBs, one set) | $13.05 | $7.57 | $20.62 | $20.62 |
+| 10 boards (12 PCBs, four sets) | $52.20 | $75.70 | $127.90 | $12.79 |
 
 - Super Swift (ships in 5 business days) costs twice as much: $26.12 a set.
 - After Dark (black board, clear mask) and 2 oz / 0.8 mm cost the same as
@@ -372,8 +373,15 @@ It writes `pcb/build/icestick-pmodvga-bom.csv` and
 ### Ordering boards
 
 Upload `pcb/icestick-pmodvga.kicad_pcb` to [OSH Park](https://oshpark.com/).
-The copper fills in the file are up to date. After editing the board in
-KiCad, press **B** to refill them before saving.
+OSH Park makes the board from the file as saved and doesn't refill the copper
+zones, so the GND fills in the file must be up to date. `gen_board.py`
+refills them with `kicad-cli` before it finishes. After editing the board in
+KiCad, press **B** to refill them before saving. The DRC command below
+checks the fills as saved, so run it without `--refill-zones`, which would
+check fresh fills instead.
+
+OSH Park lists the blank paste layers and non-plated drill file as notes.
+That's expected: every part is through-hole and every hole is plated.
 
 ### Regenerating the design
 
@@ -386,7 +394,7 @@ files, including any edits made in KiCad.
     python3 tools/gen_schematic.py       # icestick-pmodvga.kicad_sch
     flatpak run --command=python3 org.kicad.KiCad tools/gen_board.py    # icestick-pmodvga.kicad_pcb
     kicad-cli sch erc icestick-pmodvga.kicad_sch
-    kicad-cli pcb drc --schematic-parity --refill-zones icestick-pmodvga.kicad_pcb
+    kicad-cli pcb drc --schematic-parity icestick-pmodvga.kicad_pcb
 
 `gen_board.py` needs KiCad's own Python (here the Flatpak's), which has the
 `pcbnew` module. It places each connector so every pad lands on its measured

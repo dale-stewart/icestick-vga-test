@@ -10,7 +10,7 @@ positions measured from the iCEstick and PmodVGA (the constants below),
 routes the board, fills both sides with GND, adds GND stitching vias and
 saves the board. Run DRC afterwards:
 
-    kicad-cli pcb drc --schematic-parity --refill-zones icestick-pmodvga.kicad_pcb
+    kicad-cli pcb drc --schematic-parity icestick-pmodvga.kicad_pcb
 
 Two routers:
   freerouting  (default) Freerouting's command-line build
@@ -805,7 +805,7 @@ def main():
     for x, y in stitch:
         add_via(x, y, "GND")
 
-    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+
     board.Save(PCB)
     # Page size and title block: not reachable from KiCad 10's Python API,
     # so set them in the saved file
@@ -815,6 +815,11 @@ def main():
                   '\t\t(rev "Rev A")\n\t)', text, count=1)
     with open(PCB, "w") as f:
         f.write(text)
+    # Fill the GND zones with kicad-cli, as KiCad itself does. Filled from
+    # this script, the fill ignores the copper-to-edge clearance and runs
+    # right up to the board edge, and board houses use the saved fill as it is.
+    subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board",
+                    "-o", "build/fill-drc.rpt", PCB], check=True, stdout=subprocess.DEVNULL)
     print(f"saved {PCB}: {signal_vias} vias on tracks, {len(stitch)} GND stitching vias")
 
 
