@@ -315,6 +315,25 @@ design below).
 
 #### Cost
 
+What three adaptors actually cost, ordered on 2026-11-28 (shipped to the
+US):
+
+| Item | Cost |
+|---|---|
+| 3 PCBs, OSH Park 2-layer, free shipping | $13.05 |
+| Connectors for 3 boards, Mouser: 6 × TSW-110-07-G-S, 3 × TSW-106-07-G-D, 6 × SSW-106-02-G-D-RA | $22.71 |
+| Mouser economy shipping | $5.99 |
+| Mouser tariff | $2.50 |
+| Mouser estimated sales tax | $2.44 |
+| **Total** | **$46.69** |
+| **Per board** | **$15.56** |
+
+DigiKey would have charged $26.76 for the same connectors, and had only 21
+of the right-angle sockets in stock. Neither distributor has a price break
+below 10 pieces.
+
+The estimates below are for other quantities.
+
 Prices from the DigiKey and Mouser APIs on 2026-11-28, excluding shipping,
 tax and the PCB:
 
