@@ -22,7 +22,7 @@ Built with the open-source Yosys / nextpnr / IceStorm toolchain.
 | `tools/img2hex.py` | Converts an image to `image.hex` |
 | `vga.pcf`     | Pin constraints |
 | `Makefile`    | Build, program and run the simulation tests |
-| `sim/`        | Self-checking simulation testbenches (see Simulation tests) |
+| `sim/`        | Self-checking simulation testbenches and the video harness (see Simulation tests) |
 | `pcb/`        | KiCad design for an adaptor board (see Adaptor PCB) |
 
 ### Resolution
@@ -499,6 +499,32 @@ the frequency they produce, but doesn't simulate the PLL itself.
 
 Compiled tests go in `sim/build/verilator/` or `sim/build/icarus/`, which
 git ignores.
+
+### Video
+
+`make video` simulates the whole design and records what a monitor would
+show as `vga-sxga.mp4`: three trips round the four patterns, 3,600 frames
+(60 seconds at 60 fps) at 1280×1024. It needs Verilator and ffmpeg, and
+takes about 4 minutes.
+
+    make video                     # vga-sxga.mp4, 1280x1024
+    make video-xga                 # vga-xga.mp4; also video-vga and video-svga
+    make video VIDEO_CYCLES=1      # one trip round the patterns (1,200 frames)
+    make video VIDEO_FRAMES=301    # an exact number of frames
+
+`sim/video_monitor.cpp` drives the design built by Verilator, with the
+pass-through PLL stub, and acts as the monitor. It uses only the output pins:
+it finds each line and frame from the hsync and vsync pulses, using the VESA
+timing written out in the file (as in `tb_vga.v`), and keeps the active area
+of every frame. So the video includes the 2-pixel output delay and the
+pattern changes at frame boundaries. Each 4-bit colour level becomes 8 bits
+(× 17), and ffmpeg encodes the frames as H.264 (CRF 16, 4:2:0 colour, which
+slightly softens colour at sharp edges such as between the bars).
+
+The design runs as it is in `vga.v`, apart from `RESOLUTION`, so the video
+follows `PATTERN` and `SECONDS_PER_PATTERN`. The frame count assumes the
+default 300 frames per pattern; set `VIDEO_FRAMES` if you change that. Git
+ignores the videos, and `make clean` deletes them.
 
 ### USB permissions (Linux)
 

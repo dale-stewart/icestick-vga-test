@@ -85,9 +85,62 @@ $(eval $(call SIM_RULES,svga,1))
 $(eval $(call SIM_RULES,xga,2))
 $(eval $(call SIM_RULES,sxga,3))
 
+# Video of what a monitor would show, rendered from the full design by
+# simulation (sim/video_monitor.cpp) and encoded with ffmpeg. "make video"
+# makes vga-sxga.mp4 at the default 1280x1024; "make video-xga" and so on
+# make the other resolutions. The video runs at 60 fps and shows
+# VIDEO_CYCLES trips round the four patterns, each 1,200 frames (4 patterns
+# x FRAMES_PER_PATTERN, 300 by default in vga.v); set VIDEO_FRAMES instead
+# for an exact number of frames. The design is simulated as it is in vga.v,
+# apart from RESOLUTION.
+VIDEO_CYCLES ?= 3
+VIDEO_FRAMES ?= $(shell expr $(VIDEO_CYCLES) \* 1200)
+VIDEO_SIZE_vga  = 640x480
+VIDEO_SIZE_svga = 800x600
+VIDEO_SIZE_xga  = 1024x768
+VIDEO_SIZE_sxga = 1280x1024
+
+video: video-sxga
+
+video-%: vga-%.mp4
+	@true
+
+# The simulation feeds ffmpeg through a pipe; bash's pipefail makes a failed
+# simulation fail the target, and a failed target's video is deleted.
+vga-%.mp4: SHELL = /bin/bash
+.DELETE_ON_ERROR:
+
+# Holds the frame count, and changes only when it does, so the videos are
+# made again after a change to VIDEO_CYCLES or VIDEO_FRAMES.
+$(SIM_BUILD)/video-frames: FORCE
+	@mkdir -p $(@D)
+	@echo $(VIDEO_FRAMES) | cmp -s - $@ || echo $(VIDEO_FRAMES) > $@
+
+FORCE:
+
+define VIDEO_RULES
+$(SIM_BUILD)/video-$(1)/Vvideo: sim/video_monitor.cpp $(SOURCES) $(HEADERS) $(SIM_LIBS)
+	@mkdir -p $$(@D)
+	verilator --cc --exe --build -O3 --quiet --timescale 1ns/1ps -Wno-lint -Wno-style -I. \
+		-MAKEFLAGS "-s --no-print-directory" -CFLAGS "-O2 -DRESOLUTION=$(2)" \
+		-GRESOLUTION=$(2) --top-module vga -Mdir $$(@D) -o Vvideo \
+		sim/video_monitor.cpp $(SOURCES) $(SIM_LIBS)
+
+vga-$(1).mp4: $(SIM_BUILD)/video-$(1)/Vvideo $(IMAGE_HEX) $(SIM_BUILD)/video-frames
+	set -o pipefail; $$< $(VIDEO_FRAMES) | ffmpeg -hide_banner -loglevel error -y \
+		-f rawvideo -pix_fmt rgb24 -s $(VIDEO_SIZE_$(1)) -r 60 -i - \
+		-c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p -movflags +faststart $$@
+endef
+
+$(eval $(call VIDEO_RULES,vga,0))
+$(eval $(call VIDEO_RULES,svga,1))
+$(eval $(call VIDEO_RULES,xga,2))
+$(eval $(call VIDEO_RULES,sxga,3))
+
 clean:
 	rm -f vga.json vga.txt vga.bin
 	rm -rf $(SIM_BUILD)
+	rm -f vga-vga.mp4 vga-svga.mp4 vga-xga.mp4 vga-sxga.mp4
 
-.PHONY: all prog test clean
+.PHONY: all prog test video clean FORCE
 .SECONDARY:
